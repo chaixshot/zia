@@ -2,6 +2,47 @@
   let movedIndicator = null;
   let movedFromSpace = null;
   let spaceAttrObserver = null;
+  let lastSpaceLabelColor = "";
+  let activeSpaceLabelAnimMeta = null;
+
+  function animateSpaceLabelColor(label, fromColor, durationMs, easing, startOffsetMs = 0) {
+    if (!label || !fromColor || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+    if (startOffsetMs >= durationMs) {
+      activeSpaceLabelAnimMeta = null;
+      return;
+    }
+    if (label.__ziaColorAnim) {
+      try {
+        label.__ziaColorAnim.cancel();
+      } catch {}
+      label.__ziaColorAnim = null;
+    }
+    const toColor = getComputedStyle(label).color;
+    if (!toColor || toColor === fromColor || typeof label.animate !== "function") {
+      return;
+    }
+    const meta = { fromColor, durationMs, easing };
+    activeSpaceLabelAnimMeta = meta;
+    const anim = label.animate(
+      { color: [fromColor, toColor] },
+      { duration: durationMs, easing }
+    );
+    if (startOffsetMs > 0) {
+      anim.currentTime = startOffsetMs;
+    }
+    label.__ziaColorAnim = anim;
+    const clear = () => {
+      if (label.__ziaColorAnim === anim) {
+        label.__ziaColorAnim = null;
+      }
+      if (activeSpaceLabelAnimMeta === meta) {
+        activeSpaceLabelAnimMeta = null;
+      }
+    };
+    anim.finished.then(clear, clear);
+  }
   const spaceSvgCache = new Map();
   const spaceSvgPending = new Map();
   const MIRRORED_SPACE_ATTRS = ["haspinnedtabs", "collapsedpinnedtabs"];
@@ -276,7 +317,20 @@
       mirrorSpaceAttributes(null);
     }
 
+    let carryMeta = null;
+    let carryElapsed = 0;
     if (movedIndicator && movedIndicator !== indicator && movedFromSpace?.isConnected) {
+      const oldLabel = movedIndicator.querySelector("#zia-space-label");
+      if (oldLabel?.__ziaColorAnim && activeSpaceLabelAnimMeta) {
+        carryMeta = activeSpaceLabelAnimMeta;
+        carryElapsed = Number(oldLabel.__ziaColorAnim.currentTime) || 0;
+        try {
+          oldLabel.__ziaColorAnim.cancel();
+        } catch {}
+        oldLabel.__ziaColorAnim = null;
+      } else if (oldLabel) {
+        lastSpaceLabelColor = getComputedStyle(oldLabel).color || lastSpaceLabelColor;
+      }
       removeSpaceLabel(movedIndicator);
       movedFromSpace.prepend(movedIndicator);
       movedIndicator = null;
@@ -295,6 +349,19 @@
     }
 
     syncSpaceLabel(indicator);
+    const syncedLabel = indicator?.querySelector("#zia-space-label");
+    if (carryMeta && syncedLabel) {
+      animateSpaceLabelColor(syncedLabel, carryMeta.fromColor, carryMeta.durationMs, carryMeta.easing, carryElapsed);
+      lastSpaceLabelColor = "";
+    } else if (lastSpaceLabelColor && syncedLabel) {
+      const topBtns = document.getElementById("zen-sidebar-top-buttons");
+      if (topBtns?.hasAttribute("zia-ws-theme-anim")) {
+        const ms = parseFloat(topBtns.style.getPropertyValue("--zia-ws-theme-ms")) || 340;
+        const ease = topBtns.style.getPropertyValue("--zia-ws-theme-ease") || "cubic-bezier(0.22, 1, 0.36, 1)";
+        animateSpaceLabelColor(syncedLabel, lastSpaceLabelColor, ms, ease);
+        lastSpaceLabelColor = "";
+      }
+    }
     // (hidden, or the icon only with no icon to show: the slot is blank, and where it starts the
     // row it steps out, as with the name above the tabs. Empty, it still stretched across the
     // row and kept the buttons pushed to its end; beside macOS's traffic lights it stays: the

@@ -307,14 +307,20 @@
   }
 }
 
-#zia-workspace-slot .zen-current-workspace-indicator-name,
-#zia-space-label {
+#zia-workspace-slot .zen-current-workspace-indicator-name {
   color: rgb(255, 255, 255) !important;
 }
 
-:root[zia-space-colored="true"] #zia-workspace-slot .zen-current-workspace-indicator-name,
-:root[zia-space-colored="true"] #zia-space-label {
+#zia-space-label {
+  color: rgb(255, 255, 255);
+}
+
+:root[zia-space-colored="true"] #zia-workspace-slot .zen-current-workspace-indicator-name {
   color: color-mix(in srgb, var(--zen-primary-color, white) var(--zia-space-name-tint), white) !important;
+}
+
+:root[zia-space-colored="true"] #zia-space-label {
+  color: color-mix(in srgb, var(--zen-primary-color, white) var(--zia-space-name-tint), white);
 }
 
 /* A tab with no icon of its own shows a plain translucent square (no logo) */
@@ -343,9 +349,10 @@
   }
 
   /* In a light space (or light mode) less: the names there are dark ink a little
-     softened already, and faded to half on the pale sidebar they all but vanished */
-  :root[zia-light]:not(#zia-none):not(#zia-none-2) {
-    & .tabbrowser-tab[pending]:not([selected], [visuallyselected]) {
+     softened already, and faded to half on the pale sidebar they all but vanished.
+     Scoped per-workspace for tabs/folders so dark spaces sliding past don't brighten. */
+  :root:not(#zia-none):not(#zia-none-2) zen-workspace[zia-ws-light] {
+    & .tabbrowser-tab:not([zen-essential])[pending]:not([selected], [visuallyselected]) {
       & :is(.tab-icon-stack, .tab-icon-image) {
         filter: opacity(0.75);
       }
@@ -358,6 +365,10 @@
     & :is(zen-folder, tab-group:not([split-view-group])):has(.tabbrowser-tab[pending]):not(:has(.tabbrowser-tab:not([pending]))) > .tab-group-label-container {
       filter: opacity(0.8);
     }
+  }
+
+  :root[zia-light]:not(#zia-none):not(#zia-none-2) #zen-essentials .tabbrowser-tab[zen-essential][pending]:not([selected], [visuallyselected]) :is(.tab-icon-stack, .tab-icon-image) {
+    filter: opacity(0.75);
   }
 
   /* an asleep essential's tile fades with it */

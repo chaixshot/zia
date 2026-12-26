@@ -518,18 +518,99 @@
     patchWorkspaceVisibilityRule();
 
     // Zen calls gZenThemePicker.onWorkspaceChange(workspace) on the very first rAF of a
-    // workspace switch. Mutating :root theme attributes/custom properties (--zen-primary-color,
-    // zen-should-be-dark-mode, --toolbar-color-scheme, etc.) right on Frame 0 forces Stylo to
-    // restyle every tab across every workspace (140-280ms+) before the GPU slide can start.
-    // Split it during switches: swap the 2 background layers immediately on Frame 0 so the
-    // gradient crossfade starts cleanly, and defer the :root theme update until the slide
-    // settles (cancelling intermediate spaces during rapid back-and-forth switches).
+    // workspace switch. Mutating :root theme attributes/custom properties on Frame 0 can
+    // force Stylo to restyle thousands of tabs on huge profiles (140-280ms+). On normal
+    // profiles (<= 500 tabs) we run onWorkspaceChange right away so contrasting dark/light
+    // switches animate immediately in sync with the slide. On huge profiles (> 500 tabs)
+    // we swap the 2 background layers on Frame 0, apply polarity attributes 1 frame later
+    // on contrasting switches, and defer only the Theme Picker panel rebuild until settled.
     const picker = window.gZenThemePicker;
     const wsManager = window.gZenWorkspaces;
+    const docEl = document.documentElement;
+    if (picker && typeof picker.invalidateGradientCache === "function" && !picker.__ziaWsLightInvalidateWrapped) {
+      const origInvalidate = picker.invalidateGradientCache.bind(picker);
+      picker.invalidateGradientCache = function (uuid) {
+        const res = origInvalidate(uuid);
+        try {
+          const ws = wsManager?.getWorkspaceFromId?.(uuid);
+          if (ws && typeof syncWorkspaceLightState === "function") {
+            syncWorkspaceLightState(ws);
+          }
+        } catch {}
+        return res;
+      };
+      picker.__ziaWsLightInvalidateWrapped = true;
+    }
+
+    const ALL_THEME_ANIM_HOST_IDS = [
+      "zen-main-app-wrapper",
+      "zen-sidebar-top-buttons",
+      "zen-essentials",
+      "zen-media-controls-toolbar",
+      "zen-sidebar-foot-buttons",
+      "zen-appcontent-navbar-wrapper",
+      "urlbar",
+      "zen-overflow-extensions-list",
+    ];
+    const themeAnimHosts = () => {
+      const ids = [
+        "zen-main-app-wrapper",
+        "zen-sidebar-top-buttons",
+        "zen-essentials",
+        "zen-media-controls-toolbar",
+        "zen-sidebar-foot-buttons",
+        "zen-appcontent-navbar-wrapper",
+      ];
+      if (docEl.getAttribute("zen-single-toolbar") === "true") {
+        ids.push("urlbar", "zen-overflow-extensions-list");
+      }
+      return ids.map((id) => document.getElementById(id)).filter(Boolean);
+    };
+    let themeAnimTimer = 0;
+    const clearWorkspaceThemeTransition = () => {
+      themeAnimTimer = 0;
+      if (wsManager?._animatingChange || wsManager?.isChangingWorkspace) {
+        themeAnimTimer = setTimeout(clearWorkspaceThemeTransition, 60);
+        return;
+      }
+      for (const id of ALL_THEME_ANIM_HOST_IDS) {
+        const host = document.getElementById(id);
+        if (!host) {
+          continue;
+        }
+        host.removeAttribute("zia-ws-theme-anim");
+        host.style.removeProperty("--zia-ws-theme-ms");
+        host.style.removeProperty("--zia-ws-theme-ease");
+      }
+    };
+    const armWorkspaceThemeTransition = () => {
+      if (reducedMotion.matches) {
+        return null;
+      }
+      const durationPrefMs = Services.prefs.getIntPref("zen.workspaces.switch-animation-duration", 250);
+      const { ms, easing } = getSpringCurve(0, durationPrefMs);
+      const roundedMs = Math.round(ms);
+      for (const host of themeAnimHosts()) {
+        host.style.setProperty("--zia-ws-theme-ms", `${roundedMs}ms`);
+        host.style.setProperty("--zia-ws-theme-ease", easing);
+        host.setAttribute("zia-ws-theme-anim", "true");
+      }
+      clearTimeout(themeAnimTimer);
+      themeAnimTimer = setTimeout(clearWorkspaceThemeTransition, roundedMs + 80);
+      return { ms: roundedMs, easing };
+    };
+
     if (picker && typeof picker.onWorkspaceChange === "function" && !picker.__ziaSwitchSplit) {
       const origOnWorkspaceChange = picker.onWorkspaceChange.bind(picker);
       let deferredThemeTimer = 0;
       let deferredThemeWorkspace = null;
+      let polarityRaf = 0;
+      const cancelPolarityRaf = () => {
+        if (polarityRaf) {
+          cancelAnimationFrame(polarityRaf);
+          polarityRaf = 0;
+        }
+      };
       const flushDeferredTheme = () => {
         deferredThemeTimer = 0;
         const targetWs = deferredThemeWorkspace;
@@ -546,11 +627,18 @@
         }
         try {
           origOnWorkspaceChange(targetWs, false, null);
+          if (typeof syncRootLightSpace === "function") {
+            syncRootLightSpace();
+          }
+          if (typeof syncWorkspaceLightState === "function") {
+            syncWorkspaceLightState(targetWs);
+          }
         } catch (err) {
           noteError("start: deferred onWorkspaceChange", err);
         }
       };
       picker.onWorkspaceChange = function (workspace, skipUpdate = false, theme = null) {
+        const state = typeof getWorkspaceThemeState === "function" ? getWorkspaceThemeState(workspace) : null;
         const switching =
           !skipUpdate &&
           theme === null &&
@@ -561,8 +649,59 @@
           clearTimeout(deferredThemeTimer);
           deferredThemeTimer = 0;
           deferredThemeWorkspace = null;
-          return origOnWorkspaceChange(workspace, skipUpdate, theme);
+          cancelPolarityRaf();
+          const res = origOnWorkspaceChange(workspace, skipUpdate, theme);
+          if (typeof syncRootLightSpace === "function") {
+            syncRootLightSpace();
+          }
+          if (workspace && typeof syncWorkspaceLightState === "function") {
+            if (theme !== null && workspace.uuid === wsManager?.activeWorkspace) {
+              syncWorkspaceLightState(workspace, docEl.hasAttribute("zia-light"));
+            } else {
+              syncWorkspaceLightState(workspace);
+            }
+          }
+          return res;
         }
+
+        if (typeof syncWorkspaceLightState === "function") {
+          syncWorkspaceLightState(workspace, state ? state.isLight : null);
+        }
+
+        const prevLight = docEl.hasAttribute("zia-light");
+        const prevShouldDark = docEl.getAttribute("zen-should-be-dark-mode");
+        const nextShouldDark = state?.isExplicitMode ? String(state.isDarkMode) : null;
+        const polarityChanged = !!state && (state.isLight !== prevLight || nextShouldDark !== prevShouldDark);
+        const isHugeProfile = (gBrowser?.tabs?.length || 0) > 500;
+
+        if (!isHugeProfile) {
+          clearTimeout(deferredThemeTimer);
+          deferredThemeTimer = 0;
+          deferredThemeWorkspace = null;
+          cancelPolarityRaf();
+          let timing = null;
+          let fromLabelColor = "";
+          if (polarityChanged) {
+            const preLabel = document.getElementById("zia-space-label");
+            fromLabelColor =
+              (typeof lastSpaceLabelColor === "string" && lastSpaceLabelColor) ||
+              (preLabel ? getComputedStyle(preLabel).color : "");
+            timing = armWorkspaceThemeTransition();
+          }
+          const res = origOnWorkspaceChange(workspace, skipUpdate, theme);
+          if (typeof syncRootLightSpace === "function") {
+            syncRootLightSpace();
+          }
+          if (timing && fromLabelColor && typeof animateSpaceLabelColor === "function") {
+            const postLabel = document.getElementById("zia-space-label");
+            if (postLabel) {
+              animateSpaceLabelColor(postLabel, fromLabelColor, timing.ms, timing.easing);
+              lastSpaceLabelColor = "";
+            }
+          }
+          return res;
+        }
+
         try {
           if (picker.promiseInitialized) {
             const bgEl = picker.browserBackgroundElement;
@@ -595,8 +734,62 @@
           }
         } catch (err) {
           noteError("start: fast background swap", err);
-          return origOnWorkspaceChange(workspace, skipUpdate, theme);
+          if (polarityChanged) {
+            armWorkspaceThemeTransition();
+          }
+          const res = origOnWorkspaceChange(workspace, skipUpdate, theme);
+          if (typeof syncRootLightSpace === "function") {
+            syncRootLightSpace();
+          }
+          return res;
         }
+
+        cancelPolarityRaf();
+        if (polarityChanged && state) {
+          const targetWs = workspace;
+          const targetState = state;
+          polarityRaf = requestAnimationFrame(() => {
+            polarityRaf = 0;
+            if (targetWs.uuid !== wsManager?.activeWorkspace) {
+              return;
+            }
+            const preLabel = document.getElementById("zia-space-label");
+            const fromLabelColor =
+              (typeof lastSpaceLabelColor === "string" && lastSpaceLabelColor) ||
+              (preLabel ? getComputedStyle(preLabel).color : "");
+            const timing = armWorkspaceThemeTransition();
+            if (targetState.isDefaultTheme) {
+              docEl.setAttribute("zen-default-theme", "true");
+            } else {
+              docEl.removeAttribute("zen-default-theme");
+            }
+            if (targetState.isExplicitMode) {
+              docEl.setAttribute("zen-should-be-dark-mode", String(targetState.isDarkMode));
+            } else {
+              docEl.removeAttribute("zen-should-be-dark-mode");
+            }
+            if (targetState.primaryColor) {
+              docEl.style.setProperty("--zen-primary-color", targetState.primaryColor);
+            }
+            if (targetState.paletteStyles) {
+              for (const [property, value] of Object.entries(targetState.paletteStyles)) {
+                docEl.style.setProperty(property, value);
+              }
+            }
+            docEl.style.setProperty("--toolbar-color-scheme", targetState.isDarkMode ? "dark" : "light");
+            if (typeof syncRootLightSpace === "function") {
+              syncRootLightSpace();
+            }
+            if (timing && fromLabelColor && typeof animateSpaceLabelColor === "function") {
+              const postLabel = document.getElementById("zia-space-label");
+              if (postLabel) {
+                animateSpaceLabelColor(postLabel, fromLabelColor, timing.ms, timing.easing);
+                lastSpaceLabelColor = "";
+              }
+            }
+          });
+        }
+
         deferredThemeWorkspace = workspace;
         clearTimeout(deferredThemeTimer);
         deferredThemeTimer = setTimeout(flushDeferredTheme, 80);

@@ -2382,14 +2382,20 @@
   }
 }
 
-#zia-workspace-slot .zen-current-workspace-indicator-name,
-#zia-space-label {
+#zia-workspace-slot .zen-current-workspace-indicator-name {
   color: rgb(255, 255, 255) !important;
 }
 
-:root[zia-space-colored="true"] #zia-workspace-slot .zen-current-workspace-indicator-name,
-:root[zia-space-colored="true"] #zia-space-label {
+#zia-space-label {
+  color: rgb(255, 255, 255);
+}
+
+:root[zia-space-colored="true"] #zia-workspace-slot .zen-current-workspace-indicator-name {
   color: color-mix(in srgb, var(--zen-primary-color, white) var(--zia-space-name-tint), white) !important;
+}
+
+:root[zia-space-colored="true"] #zia-space-label {
+  color: color-mix(in srgb, var(--zen-primary-color, white) var(--zia-space-name-tint), white);
 }
 
 /* A tab with no icon of its own shows a plain translucent square (no logo) */
@@ -2418,9 +2424,10 @@
   }
 
   /* In a light space (or light mode) less: the names there are dark ink a little
-     softened already, and faded to half on the pale sidebar they all but vanished */
-  :root[zia-light]:not(#zia-none):not(#zia-none-2) {
-    & .tabbrowser-tab[pending]:not([selected], [visuallyselected]) {
+     softened already, and faded to half on the pale sidebar they all but vanished.
+     Scoped per-workspace for tabs/folders so dark spaces sliding past don't brighten. */
+  :root:not(#zia-none):not(#zia-none-2) zen-workspace[zia-ws-light] {
+    & .tabbrowser-tab:not([zen-essential])[pending]:not([selected], [visuallyselected]) {
       & :is(.tab-icon-stack, .tab-icon-image) {
         filter: opacity(0.75);
       }
@@ -2433,6 +2440,10 @@
     & :is(zen-folder, tab-group:not([split-view-group])):has(.tabbrowser-tab[pending]):not(:has(.tabbrowser-tab:not([pending]))) > .tab-group-label-container {
       filter: opacity(0.8);
     }
+  }
+
+  :root[zia-light]:not(#zia-none):not(#zia-none-2) #zen-essentials .tabbrowser-tab[zen-essential][pending]:not([selected], [visuallyselected]) :is(.tab-icon-stack, .tab-icon-image) {
+    filter: opacity(0.75);
   }
 
   /* an asleep essential's tile fades with it */
@@ -10291,10 +10302,14 @@ zen-folder .tab-reset-button {
    is see-through. */
 @media (-moz-platform: windows) {
   :root[zia-light][zen-should-be-dark-mode="false"]:not([privatebrowsingmode="temporary"]):not(#zia-none) #zen-main-app-wrapper {
-    background: rgba(246, 246, 248, 0.86) !important;
+    background-color: rgba(246, 246, 248, 0.86) !important;
   }
 }
 
+/* Global light-space variables & outside-workspace chrome (:root[zia-light]).
+   Inside-workspace tabs, folders, separators, and badges are scoped per
+   zen-workspace[zia-ws-light] below so contrasting workspaces keep their own
+   text and surface polarity simultaneously while sliding past each other. */
 :root[zia-light]:not(#zia-none):not(#zia-none-2) {
   --zia-sidebar-ink: rgb(28, 28, 32);
   --zia-active-tab-bg: rgba(255, 255, 255, 0.78);
@@ -10325,59 +10340,21 @@ zen-folder .tab-reset-button {
   --zia-media-bg: var(--zia-active-tab-bg);
   --zia-media-card-base: rgb(235, 235, 235);
 
-  /* tab names: the rest a little softer, the open one full */
-  & .tabbrowser-tab:not([zen-essential]) .tab-label-container {
-    color: color-mix(in srgb, var(--zia-sidebar-ink) 76%, transparent) !important;
-  }
-
-  & .tabbrowser-tab:not([zen-essential])[visuallyselected] .tab-label-container {
+  /* the space's name in the top row, tinted towards dark */
+  & #zia-workspace-slot .zen-current-workspace-indicator-name {
     color: var(--zia-sidebar-ink) !important;
   }
 
-  /* (in compact mode's flyout, the rest a little stronger: there the sidebar is
-     nearly white and see-through, which draws its text thinner, and the softened
-     names read faint) */
-  &[zen-compact-mode="true"] .tabbrowser-tab:not([zen-essential], [visuallyselected]) .tab-label-container {
-    color: color-mix(in srgb, var(--zia-sidebar-ink) 90%, transparent) !important;
+  & #zia-space-label {
+    color: var(--zia-sidebar-ink);
   }
 
-  /* the selected tab's glow, as a light space has it: light can't glow on
-     white, so a soft shadow lifts the white card off the sidebar instead
-     (gone with the glow, zia.tabs.no-glow) */
-  & .tabbrowser-tab:not([zen-essential])[visuallyselected] > .tab-stack > .tab-background {
-    box-shadow:
-      0 0 0 0.5px rgba(0, 0, 0, 0.06),
-      0 1px 3px rgba(0, 0, 0, 0.08),
-      0 4px 14px var(--zia-light-tab-lift, rgba(0, 0, 0, 0.08)) !important;
-  }
-
-  & .tabbrowser-tab:not([zen-essential], [visuallyselected]):hover > .tab-stack > .tab-background {
-    background: var(--zia-tab-hover-bg) !important;
-  }
-
-  /* folder names, and coloured ones tinted towards dark rather than white */
-  & :is(zen-folder, tab-group:not([split-view-group])) > .tab-group-label-container > label {
-    color: var(--zia-sidebar-ink) !important;
-  }
-
-  @media -moz-pref("zia.folders.glass") {
-    & :is(zen-folder[zia-folder-color], tab-group:not([split-view-group])) > .tab-group-label-container > label {
-      color: color-mix(in srgb, var(--zia-folder-swatch, var(--zia-sidebar-ink)) 70%, var(--zia-sidebar-ink)) !important;
-    }
-
-    & zen-folder > .tab-group-label-container > .zia-folder-close {
-      fill: var(--zia-sidebar-ink) !important;
-      color: var(--zia-sidebar-ink) !important;
-    }
-  }
-
-  /* the space's name, tinted towards dark */
-  & :is(#zia-workspace-slot .zen-current-workspace-indicator-name, #zia-space-label) {
-    color: var(--zia-sidebar-ink) !important;
-  }
-
-  &[zia-space-colored="true"] :is(#zia-workspace-slot .zen-current-workspace-indicator-name, #zia-space-label) {
+  &[zia-space-colored="true"] #zia-workspace-slot .zen-current-workspace-indicator-name {
     color: color-mix(in srgb, var(--zen-primary-color, var(--zia-sidebar-ink)) var(--zia-space-name-tint), var(--zia-sidebar-ink)) !important;
+  }
+
+  &[zia-space-colored="true"] #zia-space-label {
+    color: color-mix(in srgb, var(--zen-primary-color, var(--zia-sidebar-ink)) var(--zia-space-name-tint), var(--zia-sidebar-ink));
   }
 
   & #zia-workspace-slot > .zen-current-workspace-indicator > #zia-space-label:hover {
@@ -10397,36 +10374,31 @@ zen-folder .tab-reset-button {
     }
   }
 
-  /* tab numbers: dark outlines and digits */
-  & .tabbrowser-tab > .tab-stack > .tab-content > .zia-tab-number:not([zia-target]) {
+  /* essential tab numbers: dark outlines and digits */
+  & .tabbrowser-tab[zen-essential] > .tab-stack > .tab-content > .zia-tab-number:not([zia-target]) {
     box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
     color: rgba(0, 0, 0, 0.62);
+    background-color: rgba(255, 255, 255, 0.72);
   }
 
-  & .tabbrowser-tab[visuallyselected] > .tab-stack > .tab-content > .zia-tab-number:not([zia-target]) {
+  & .tabbrowser-tab[zen-essential][visuallyselected] > .tab-stack > .tab-content > .zia-tab-number:not([zia-target]) {
     box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
     color: rgba(0, 0, 0, 0.8);
   }
 
-  & :is(.tabbrowser-tab[zen-essential], :root:not([zen-sidebar-expanded="true"]) .tabbrowser-tab) > .tab-stack > .tab-content > .zia-tab-number:not([zia-target]) {
-    background-color: rgba(255, 255, 255, 0.72);
-  }
-
-  /* the sound badge on a tab's icon: dark floating notes & inverted minimal
-     muted/blocked icons when Zia's tab media indicator is on, or a white disc
-     for Zen's fallback badge when off */
+  /* essential sound badge */
   @media -moz-pref("zia.tabs.sound-bars") {
-    & #navigator-toolbox .tabbrowser-tab[soundplaying]:not([muted]) .zen-media-notes {
+    & #zen-essentials .tabbrowser-tab[zen-essential][soundplaying]:not([muted]) .zen-media-notes {
       color: var(--zia-sidebar-ink) !important;
     }
 
-    & #navigator-toolbox .tab-icon-overlay:not([crashed]):is([muted], [activemedia-blocked]) {
+    & #zen-essentials .tab-icon-overlay:not([crashed]):is([muted], [activemedia-blocked]) {
       filter: invert(1) !important;
     }
   }
 
   @media (not -moz-pref("zia.tabs.sound-bars")) {
-    & .tab-icon-overlay:not([crashed]):is([soundplaying], [muted], [activemedia-blocked]) {
+    & #zen-essentials .tab-icon-overlay:not([crashed]):is([soundplaying], [muted], [activemedia-blocked]) {
       fill: var(--zia-sidebar-ink) !important;
       background-color: rgba(255, 255, 255, 0.94) !important;
       outline-color: rgba(0, 0, 0, 0.08) !important;
@@ -10442,11 +10414,7 @@ zen-folder .tab-reset-button {
     }
   }
 
-  /* the line above the tabs, the space dots, the sound bars' hover */
-  & .pinned-tabs-container-separator toolbarseparator {
-    background: rgba(0, 0, 0, 0.12) !important;
-  }
-
+  /* the space dots */
   & #zen-workspaces-button toolbarbutton {
     & > .zen-workspace-icon[no-icon="true"] {
       background: rgba(0, 0, 0, 0.22) !important;
@@ -10476,23 +10444,6 @@ zen-folder .tab-reset-button {
         }
       }
     }
-  }
-
-  & .zia-tab-sound:hover {
-    background-color: rgba(0, 0, 0, 0.08);
-  }
-
-  /* the buttons on tabs and folders (close, unload, reset) in the dark
-     ink, as soft as the folders' own close mark */
-  & :is(.tabbrowser-tab, zen-folder) .tab-reset-button,
-  & .tabbrowser-tab .tab-close-button {
-    fill: var(--zia-sidebar-ink) !important;
-    fill-opacity: var(--zia-folder-mark-opacity) !important;
-    color: var(--zia-sidebar-ink) !important;
-  }
-
-  & :is(.tabbrowser-tab, zen-folder) :is(.tab-reset-button, .tab-close-button):hover {
-    background-color: rgba(0, 0, 0, 0.07) !important;
   }
 
   /* essentials (and in single-toolbar mode, the sidebar URL bar and pinned
@@ -10558,10 +10509,148 @@ zen-folder .tab-reset-button {
       stroke: rgba(0, 0, 0, 0.12);
     }
   }
+}
+
+/* Explicit dark-space custom property boundary so :root[zia-light] never bleeds
+   into a dark zen-workspace while it slides out next to an incoming light one. */
+:root:not(#zia-none):not(#zia-none-2) zen-workspace:not([zia-ws-light]) {
+  --zia-sidebar-ink: rgb(255, 255, 255);
+  --zia-active-tab-bg: rgba(0, 0, 0, 0.1);
+  --zia-active-tab-bg-folder: rgba(0, 0, 0, 0.4);
+  --zia-tab-hover-bg: rgba(255, 255, 255, 0.115);
+  --zia-folder-mark-color: rgba(0, 0, 0, 0.75);
+  --zia-essential-bg: rgba(255, 255, 255, 0.13);
+  --zia-folder-hover-bg: rgba(255, 255, 255, 0.1);
+  --zia-shine-layers:
+    linear-gradient(to right, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0.15) 35%, rgba(255, 255, 255, 0.15) 65%, rgba(255, 255, 255, 0.02)),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0.15) 35%, rgba(255, 255, 255, 0.15) 65%, rgba(255, 255, 255, 0.02));
+  --zia-tab-shine-layers:
+    linear-gradient(to bottom right, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.15) 25%, rgba(255, 255, 255, 0.08) 50%, rgba(255, 255, 255, 0.15) 75%, rgba(255, 255, 255, 0.26));
+  --zia-shine-row-ink: rgba(255, 255, 255, 0.12);
+
+  @media (not -moz-pref("zia.tabs.no-glow")) {
+    --zia-active-glow-color: rgba(255, 255, 255, 0.05);
+  }
+}
+
+/* Per-workspace light styling: every light zen-workspace paints dark text and
+   light surfaces permanently (even when inactive or sliding in/out). */
+:root:not(#zia-none):not(#zia-none-2) zen-workspace[zia-ws-light] {
+  --zia-sidebar-ink: rgb(28, 28, 32);
+  --zia-active-tab-bg: rgba(255, 255, 255, 0.78);
+  --zia-active-tab-bg-folder: rgba(255, 255, 255, 0.82);
+  --zia-tab-hover-bg: rgba(0, 0, 0, 0.055);
+  --zia-folder-mark-color: rgba(0, 0, 0, 0.6);
+  --zia-essential-bg: rgba(255, 255, 255, 0.5);
+  --zia-folder-hover-bg: rgba(0, 0, 0, 0.05);
+  --zia-shine-layers:
+    linear-gradient(to right, rgba(0, 0, 0, 0.01), rgba(0, 0, 0, 0.06) 35%, rgba(0, 0, 0, 0.06) 65%, rgba(0, 0, 0, 0.01)),
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.01), rgba(0, 0, 0, 0.06) 35%, rgba(0, 0, 0, 0.06) 65%, rgba(0, 0, 0, 0.01));
+  --zia-tab-shine-layers: linear-gradient(rgba(0, 0, 0, 0.07), rgba(0, 0, 0, 0.07));
+  --zia-shine-row-ink: rgba(0, 0, 0, 0.05);
+
+  @media (not -moz-pref("zia.tabs.no-glow")) {
+    --zia-active-glow-color: rgba(0, 0, 0, 0.035);
+  }
+
+  /* tab names: the rest a little softer, the open one full */
+  & .tabbrowser-tab:not([zen-essential]) .tab-label-container {
+    color: color-mix(in srgb, var(--zia-sidebar-ink) 76%, transparent) !important;
+  }
+
+  & .tabbrowser-tab:not([zen-essential])[visuallyselected] .tab-label-container {
+    color: var(--zia-sidebar-ink) !important;
+  }
+
+  /* the selected tab's glow, as a light space has it: light can't glow on
+     white, so a soft shadow lifts the white card off the sidebar instead
+     (gone with the glow, zia.tabs.no-glow) */
+  & .tabbrowser-tab:not([zen-essential])[visuallyselected] > .tab-stack > .tab-background {
+    box-shadow:
+      0 0 0 0.5px rgba(0, 0, 0, 0.06),
+      0 1px 3px rgba(0, 0, 0, 0.08),
+      0 4px 14px var(--zia-light-tab-lift, rgba(0, 0, 0, 0.08)) !important;
+  }
+
+  & .tabbrowser-tab:not([zen-essential], [visuallyselected]):hover > .tab-stack > .tab-background {
+    background: var(--zia-tab-hover-bg) !important;
+  }
+
+  /* folder names, and coloured ones tinted towards dark rather than white */
+  & :is(zen-folder, tab-group:not([split-view-group])) > .tab-group-label-container > label {
+    color: var(--zia-sidebar-ink) !important;
+  }
+
+  @media -moz-pref("zia.folders.glass") {
+    & :is(zen-folder[zia-folder-color], tab-group:not([split-view-group])) > .tab-group-label-container > label {
+      color: color-mix(in srgb, var(--zia-folder-swatch, var(--zia-sidebar-ink)) 70%, var(--zia-sidebar-ink)) !important;
+    }
+
+    & zen-folder > .tab-group-label-container > .zia-folder-close {
+      fill: var(--zia-sidebar-ink) !important;
+      color: var(--zia-sidebar-ink) !important;
+    }
+  }
+
+  /* space name when kept inside the workspace list */
+  & > .zen-current-workspace-indicator .zen-current-workspace-indicator-name {
+    color: var(--zia-sidebar-ink) !important;
+  }
+
+  /* tab numbers: dark outlines and digits */
+  & .tabbrowser-tab:not([zen-essential]) > .tab-stack > .tab-content > .zia-tab-number:not([zia-target]) {
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+    color: rgba(0, 0, 0, 0.62);
+  }
+
+  & .tabbrowser-tab:not([zen-essential])[visuallyselected] > .tab-stack > .tab-content > .zia-tab-number:not([zia-target]) {
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+    color: rgba(0, 0, 0, 0.8);
+  }
+
+  /* fallback sound badge (when zia.tabs.sound-bars is off) */
+  @media (not -moz-pref("zia.tabs.sound-bars")) {
+    & .tab-icon-overlay:not([crashed]):is([soundplaying], [muted], [activemedia-blocked]) {
+      fill: var(--zia-sidebar-ink) !important;
+      background-color: rgba(255, 255, 255, 0.94) !important;
+      outline-color: rgba(0, 0, 0, 0.08) !important;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16) !important;
+
+      &[muted] {
+        fill: color-mix(in srgb, var(--zia-sidebar-ink) 80%, transparent) !important;
+      }
+
+      &:hover {
+        background-color: rgb(255, 255, 255) !important;
+      }
+    }
+  }
+
+  /* the line above the tabs, the sound bars' hover */
+  & .pinned-tabs-container-separator toolbarseparator {
+    background: rgba(0, 0, 0, 0.12) !important;
+  }
+
+  & .zia-tab-sound:hover {
+    background-color: rgba(0, 0, 0, 0.08);
+  }
+
+  /* the buttons on tabs and folders (close, unload, reset) in the dark
+     ink, as soft as the folders' own close mark */
+  & :is(.tabbrowser-tab, zen-folder) .tab-reset-button,
+  & .tabbrowser-tab .tab-close-button {
+    fill: var(--zia-sidebar-ink) !important;
+    fill-opacity: var(--zia-folder-mark-opacity) !important;
+    color: var(--zia-sidebar-ink) !important;
+  }
+
+  & :is(.tabbrowser-tab, zen-folder) :is(.tab-reset-button, .tab-close-button):hover {
+    background-color: rgba(0, 0, 0, 0.07) !important;
+  }
 
   @media -moz-pref("zia.folders.glass") {
     /* an empty folder's "Drag tabs here" slot */
-    &[zen-sidebar-expanded="true"] zen-folder[zia-empty] {
+    & zen-folder[zia-empty] {
       --zia-slot-dash: rgba(0, 0, 0, 0.10);
       --zia-slot-ink: rgba(0, 0, 0, 0.45);
       --zia-slot-glint: rgba(0, 0, 0, 0.85);
@@ -10577,6 +10666,134 @@ zen-folder .tab-reset-button {
     & .zia-fi {
       filter: drop-shadow(0 0 0.5px rgba(0, 0, 0, 0.32)) drop-shadow(0 0.5px 1px rgba(0, 0, 0, 0.1));
     }
+  }
+}
+
+/* (in compact mode's flyout, the rest a little stronger: there the sidebar is
+   nearly white and see-through, which draws its text thinner, and the softened
+   names read faint) */
+:root[zen-compact-mode="true"]:not(#zia-none):not(#zia-none-2) zen-workspace[zia-ws-light] .tabbrowser-tab:not([zen-essential], [visuallyselected]) .tab-label-container {
+  color: color-mix(in srgb, var(--zia-sidebar-ink) 90%, transparent) !important;
+}
+
+:root:not([zen-sidebar-expanded="true"]):not(#zia-none):not(#zia-none-2) zen-workspace[zia-ws-light] .tabbrowser-tab:not([zen-essential]) > .tab-stack > .tab-content > .zia-tab-number:not([zia-target]) {
+  background-color: rgba(255, 255, 255, 0.72);
+}
+
+:root[zia-space-colored="true"]:not(#zia-none):not(#zia-none-2) zen-workspace[zia-ws-light] > .zen-current-workspace-indicator .zen-current-workspace-indicator-name {
+  color: color-mix(in srgb, var(--zen-primary-color, var(--zia-sidebar-ink)) var(--zia-space-name-tint), var(--zia-sidebar-ink)) !important;
+}
+
+/* the sound badge on a tab's icon inside a light workspace (3-ID specificity
+   to cleanly beat #navigator-toolbox rules in 04-tabs-sound-bars-and-essentials.css) */
+@media -moz-pref("zia.tabs.sound-bars") {
+  :root:not(#zia-none):not(#zia-none-2) #navigator-toolbox zen-workspace[zia-ws-light] .tabbrowser-tab[soundplaying]:not([muted]) .zen-media-notes {
+    color: var(--zia-sidebar-ink) !important;
+  }
+
+  :root:not(#zia-none):not(#zia-none-2) #navigator-toolbox zen-workspace[zia-ws-light] .tab-icon-overlay:not([crashed]):is([muted], [activemedia-blocked]) {
+    filter: invert(1) !important;
+  }
+}
+
+/* Scoped smooth transitions for shared chrome outside <zen-workspace> during
+   contrasting dark <-> light workspace switches (driven by 29-start.js).
+   Avoid declaring inherited `color`/`fill` transitions on both an ancestor and
+   its descendants to prevent per-frame retargeting loops. */
+@media (prefers-reduced-motion: no-preference) {
+  #zen-main-app-wrapper[zia-ws-theme-anim="true"] {
+    transition: background-color var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)) !important;
+  }
+
+  #zen-sidebar-top-buttons[zia-ws-theme-anim="true"] {
+    transition:
+      color var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+      fill var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)) !important;
+  }
+
+  #zen-sidebar-top-buttons[zia-ws-theme-anim="true"] toolbarbutton {
+    transition: background-color var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)) !important;
+  }
+
+  #zen-sidebar-foot-buttons[zia-ws-theme-anim="true"] {
+    transition:
+      color var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+      fill var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)) !important;
+  }
+
+  #zen-sidebar-foot-buttons[zia-ws-theme-anim="true"] :is(toolbarbutton, #zen-workspaces-button, #zen-workspaces-button toolbarbutton, #zen-workspaces-button .zen-workspace-icon) {
+    transition:
+      background-color var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+      border-color var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)) !important;
+  }
+
+  :root:not(#zia-none) #zen-essentials[zia-ws-theme-anim="true"] :is(
+    .tabbrowser-tab[zen-essential] > .tab-stack > .tab-background,
+    .tabbrowser-tab[zen-essential] > .tab-stack > .tab-background::before,
+    .tabbrowser-tab[zen-essential] > .tab-stack::before
+  ) {
+    transition:
+      background-color var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+      box-shadow var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)) !important;
+  }
+
+  :root:not(#zia-none) #zen-essentials[zia-ws-theme-anim="true"] :is(
+    .zia-tab-number,
+    .zen-media-notes,
+    .tab-icon-overlay
+  ) {
+    transition:
+      background-color var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+      box-shadow var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+      color var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+      fill var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)) !important;
+  }
+
+  #zen-media-controls-toolbar[zia-ws-theme-anim="true"] .zen-media-card {
+    transition:
+      background-color var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+      box-shadow var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)) !important;
+  }
+
+  #zen-media-controls-toolbar[zia-ws-theme-anim="true"] :is(.zen-media-title, .zen-media-artist, .zen-media-current-time, .zen-media-duration) {
+    transition: color var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)) !important;
+  }
+
+  #zen-media-controls-toolbar[zia-ws-theme-anim="true"] :is(.toolbarbutton-1:not(.zen-media-playpause-button), .zen-media-playpause-button > .toolbarbutton-icon) {
+    transition:
+      color var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+      fill var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)) !important;
+  }
+
+  #zen-media-controls-toolbar[zia-ws-theme-anim="true"] .zia-ring-track {
+    transition: stroke var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)) !important;
+  }
+
+  :root[zen-single-toolbar="true"] #urlbar[zia-ws-theme-anim="true"]:not([breakout-extend]) > .urlbar-background {
+    transition:
+      background-color var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+      box-shadow var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)) !important;
+  }
+
+  :root[zen-single-toolbar="true"] #urlbar[zia-ws-theme-anim="true"]:not([breakout-extend]) :is(.urlbar-input, image) {
+    transition:
+      color var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+      fill var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)) !important;
+  }
+
+  :root[zen-single-toolbar="true"] #zen-overflow-extensions-list[zia-ws-theme-anim="true"] .unified-extensions-item-action-button {
+    transition:
+      background-color var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+      box-shadow var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+      color var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+      fill var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)) !important;
+  }
+
+  #zen-appcontent-navbar-wrapper[zia-ws-theme-anim="true"] {
+    transition:
+      background-color var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+      color var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+      fill var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)) !important;
   }
 }
 /* Zen's Library (Zen 1.23), kept as Zen lays it out, the sections down its
