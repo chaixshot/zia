@@ -122,9 +122,9 @@
   // The colour the Multiview tab fills its grid icon with, one square per
   // video: Zia's blue, or the space's own colour.
   function multiviewColor() {
-    let choice = "zia";
+    let choice = "space";
     try {
-      choice = Services.prefs.getStringPref(MULTIVIEW_COLOR_PREF, "zia");
+      choice = Services.prefs.getStringPref(MULTIVIEW_COLOR_PREF, "space");
     } catch (err) {
       noteError("multiview: multiviewColor", err);
     }

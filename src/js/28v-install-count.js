@@ -7,7 +7,7 @@
   const INSTALL_COUNT_DAY = "zia.install-count.day";
 
   function countInstallToday() {
-    if (!Services.prefs.getBoolPref("zia.install-count", true) || window.PrivateBrowsingUtils?.isWindowPrivate(window)) {
+    if (!Services.prefs.getBoolPref("zia.install-count", false) || window.PrivateBrowsingUtils?.isWindowPrivate(window)) {
       return;
     }
     const today = new Date().toISOString().slice(0, 10);

@@ -14,7 +14,7 @@
     "type": "checkbox",
     "label": "Loading bar in Zen's accent colour (off: Zia blue)",
     "property": "zia.loading-bar.accent-color",
-    "defaultValue": false
+    "defaultValue": true
   },
   {
     "type": "checkbox",
@@ -26,7 +26,7 @@
     "type": "checkbox",
     "label": "Tint the selected tab's glow and sound bars with the site's colours",
     "property": "zia.tabs.favicon-glow",
-    "defaultValue": false
+    "defaultValue": true
   },
   {
     "type": "checkbox",
@@ -52,7 +52,7 @@
     "label": "See-through surfaces keep blurring a video behind them (it comes out duller, and HDR video loses its HDR; off: see-through without the blur over a video)",
     "property": "zia.glass.blur-over-video",
     "since": "2.118.0",
-    "defaultValue": false
+    "defaultValue": true
   },
   {
     "type": "checkbox",
@@ -116,7 +116,7 @@
     "type": "checkbox",
     "label": "A coloured folder's hover card takes its colour",
     "property": "zia.folders.tint-card",
-    "defaultValue": false,
+    "defaultValue": true,
     "conditions": [
       {
         "if": {
@@ -157,7 +157,7 @@
     "type": "dropdown",
     "label": "Colour of the sound bars",
     "property": "zia.sound-bars.color",
-    "defaultValue": "glow",
+    "defaultValue": "artwork",
     "options": [
       {
         "label": "As the selected tab's glow",
@@ -229,7 +229,7 @@
     "type": "dropdown",
     "label": "Colour of the number you type",
     "property": "zia.tab-numbers.color",
-    "defaultValue": "zia",
+    "defaultValue": "space",
     "options": [
       {
         "label": "Zia blue",
@@ -305,7 +305,7 @@
     "type": "checkbox",
     "label": "The last essential stretches across its row",
     "property": "zia.essentials.fill-row",
-    "defaultValue": false
+    "defaultValue": true
   },
   {
     "type": "checkbox",
@@ -317,7 +317,7 @@
     "type": "dropdown",
     "label": "Style of inactive essentials (also applies to the URL bar and pinned extensions in single-toolbar mode)",
     "property": "zia.essentials.style",
-    "defaultValue": "default",
+    "defaultValue": "workspace-pill-flat",
     "options": [
       {
         "label": "Zia default",
@@ -347,7 +347,7 @@
     "type": "checkbox",
     "label": "Throttle high-polling-rate mice during tab drag (smooths 500Hz+ mice on Windows, Bug 1306925)",
     "property": "zia.tabs.throttle-high-poll-drag",
-    "defaultValue": false
+    "defaultValue": true
   },
   {
     "type": "separator",
@@ -421,7 +421,7 @@
     "type": "checkbox",
     "label": "Liquid glass folders (off: Zen's own)",
     "property": "zia.folders.glass",
-    "defaultValue": false
+    "defaultValue": true
   },
   {
     "type": "checkbox",
@@ -441,7 +441,7 @@
     "type": "checkbox",
     "label": "Coloured folders show their colour only when hovered or open",
     "property": "zia.folders.tint-when-open",
-    "defaultValue": false,
+    "defaultValue": true,
     "conditions": [
       {
         "if": {
@@ -455,7 +455,7 @@
     "type": "checkbox",
     "label": "Filing box icon for folders with 4 or more items (off: always use the folder icon)",
     "property": "zia.folders.filing-box",
-    "defaultValue": true,
+    "defaultValue": false,
     "conditions": [
       {
         "if": {
@@ -782,7 +782,7 @@
     "type": "checkbox",
     "label": "New tabs open your search engine's page, unless an extension has its own new tab page (off: Zen's new tab page)",
     "property": "zia.newtab.search-engine",
-    "defaultValue": true,
+    "defaultValue": false,
     "operator": "AND",
     "conditions": [
       {
@@ -1041,7 +1041,7 @@
     "type": "dropdown",
     "label": "Multiview tab icon colour",
     "property": "zia.multiview.icon-color",
-    "defaultValue": "zia",
+    "defaultValue": "space",
     "options": [
       {
         "label": "Zia blue",
@@ -1570,7 +1570,7 @@
     "label": "Count this install (once a day, with nothing about you or your browsing)",
     "property": "zia.install-count",
     "since": "2.113.0",
-    "defaultValue": true
+    "defaultValue": false
   },
   {
     "type": "separator",

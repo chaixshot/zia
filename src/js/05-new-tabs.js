@@ -57,7 +57,7 @@
   function newTabSearchEnabled() {
     return (
       Services.prefs.getBoolPref("zia.newtab.real-tab", true) &&
-      Services.prefs.getBoolPref("zia.newtab.search-engine", true) &&
+      Services.prefs.getBoolPref("zia.newtab.search-engine", false) &&
       !Services.prefs.getBoolPref(EXTENSION_NEW_TAB_PREF, false)
     );
   }

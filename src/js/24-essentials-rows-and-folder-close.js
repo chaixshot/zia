@@ -26,7 +26,7 @@
 
   function fillEssentialRows() {
     const on =
-      Services.prefs.getBoolPref(FILL_ROW_PREF, false) &&
+      Services.prefs.getBoolPref(FILL_ROW_PREF, true) &&
       (Services.prefs.getBoolPref(ZIA_WIDTH_PREF, true) || Services.prefs.getBoolPref(TWO_PER_ROW_PREF, false)) &&
       root.getAttribute("zen-sidebar-expanded") === "true";
     if (!on && !hasFillRow) {

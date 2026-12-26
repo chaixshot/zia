@@ -155,7 +155,7 @@
 
   async function glowSelectedTab() {
     const tab = gBrowser.selectedTab;
-    if (!tab || tab.hasAttribute("zen-essential") || !Services.prefs.getBoolPref("zia.tabs.favicon-glow", false)) {
+    if (!tab || tab.hasAttribute("zen-essential") || !Services.prefs.getBoolPref("zia.tabs.favicon-glow", true)) {
       return;
     }
     // a split glows left in the left tab's colours, right in the right tab's
@@ -408,7 +408,7 @@
     if (tab.hasAttribute("zen-essential")) {
       return null;
     }
-    const mode = Services.prefs.getStringPref(SOUND_BARS_COLOR_PREF, "glow");
+    const mode = Services.prefs.getStringPref(SOUND_BARS_COLOR_PREF, "artwork");
     if (mode === "artwork") {
       // (the site's until the artwork's are known)
       return tabArtworkColors(tab) || tabSiteColors(tab);
@@ -416,7 +416,7 @@
     if (mode === "plain") {
       return null;
     }
-    return Services.prefs.getBoolPref("zia.tabs.favicon-glow", false) ? tabSiteColors(tab) : null;
+    return Services.prefs.getBoolPref("zia.tabs.favicon-glow", true) ? tabSiteColors(tab) : null;
   }
 
   function applyTabSoundBars(tab) {

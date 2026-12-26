@@ -229,7 +229,7 @@
 
     // Zia blue or the space's colour for the number being typed
     const showColor = () => {
-      const space = Services.prefs.getStringPref(TAB_NUMBERS_COLOR_PREF, "zia") === "space";
+      const space = Services.prefs.getStringPref(TAB_NUMBERS_COLOR_PREF, "space") === "space";
       setAttr(root, "zia-tab-number-color", space ? "space" : null);
     };
     showColor();

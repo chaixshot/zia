@@ -877,7 +877,7 @@
     const update = () =>
       setFlag(
         "zia-video",
-        !Services.prefs.getBoolPref("zia.glass.blur-over-video", false) &&
+        !Services.prefs.getBoolPref("zia.glass.blur-over-video", true) &&
           !!panels.querySelector(':scope > .browserSidebarContainer:is(.deck-selected, [zen-split="true"]) browser[zia-video]')
       );
     new MutationObserver(update).observe(panels, { subtree: true, attributeFilter: ["class", "zen-split", "zia-video"] });

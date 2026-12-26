@@ -997,7 +997,7 @@
     const update = () =>
       setFlag(
         "zia-video",
-        !Services.prefs.getBoolPref("zia.glass.blur-over-video", false) &&
+        !Services.prefs.getBoolPref("zia.glass.blur-over-video", true) &&
           !!panels.querySelector(':scope > .browserSidebarContainer:is(.deck-selected, [zen-split="true"]) browser[zia-video]')
       );
     new MutationObserver(update).observe(panels, { subtree: true, attributeFilter: ["class", "zen-split", "zia-video"] });
@@ -2611,7 +2611,7 @@
   function newTabSearchEnabled() {
     return (
       Services.prefs.getBoolPref("zia.newtab.real-tab", true) &&
-      Services.prefs.getBoolPref("zia.newtab.search-engine", true) &&
+      Services.prefs.getBoolPref("zia.newtab.search-engine", false) &&
       !Services.prefs.getBoolPref(EXTENSION_NEW_TAB_PREF, false)
     );
   }
@@ -7876,7 +7876,7 @@
 
   async function glowSelectedTab() {
     const tab = gBrowser.selectedTab;
-    if (!tab || tab.hasAttribute("zen-essential") || !Services.prefs.getBoolPref("zia.tabs.favicon-glow", false)) {
+    if (!tab || tab.hasAttribute("zen-essential") || !Services.prefs.getBoolPref("zia.tabs.favicon-glow", true)) {
       return;
     }
     // a split glows left in the left tab's colours, right in the right tab's
@@ -8129,7 +8129,7 @@
     if (tab.hasAttribute("zen-essential")) {
       return null;
     }
-    const mode = Services.prefs.getStringPref(SOUND_BARS_COLOR_PREF, "glow");
+    const mode = Services.prefs.getStringPref(SOUND_BARS_COLOR_PREF, "artwork");
     if (mode === "artwork") {
       // (the site's until the artwork's are known)
       return tabArtworkColors(tab) || tabSiteColors(tab);
@@ -8137,7 +8137,7 @@
     if (mode === "plain") {
       return null;
     }
-    return Services.prefs.getBoolPref("zia.tabs.favicon-glow", false) ? tabSiteColors(tab) : null;
+    return Services.prefs.getBoolPref("zia.tabs.favicon-glow", true) ? tabSiteColors(tab) : null;
   }
 
   function applyTabSoundBars(tab) {
@@ -14933,6 +14933,16 @@
         console.error(`[Zia] Could not set default for ${name}:`, err);
       }
     };
+    const setString = (name, value) => {
+      try {
+        if (defaults.getPrefType(name) === Services.prefs.PREF_STRING && defaults.getStringPref(name) === value) {
+          return;
+        }
+        defaults.setStringPref(name, value);
+      } catch (err) {
+        console.error(`[Zia] Could not set string default for ${name}:`, err);
+      }
+    };
     const clearIfSet = (name) => {
       try {
         if (Services.prefs.prefHasUserValue(name)) {
@@ -14974,7 +14984,7 @@
     } catch (err) {
       noteError("zen defaults: set", err);
     }
-    set("zia.install-count", true);
+    set("zia.install-count", false);
     for (const feature of FEATURES) {
       set(`zia.features.${feature}`, true);
     }
@@ -14984,8 +14994,34 @@
     for (const name of ZIA_OPTIONS) {
       set(name, true);
     }
-    set("zia.tabs.favicon-glow", false);
+    set("zia.tabs.favicon-glow", true);
     set("zia.tabs.no-pin-slash", false);
+    set("zia.loading-bar.accent-color", true);
+    set("zia.glass.blur-over-video", true);
+    set("zia.tabs.throttle-high-poll-drag", true);
+    set("zia.newtab.search-engine", false);
+    set("zia.cards.blur", true);
+    set("zia.cards.page-picture", true);
+    set("zia.compact.sidebar-blur", true);
+    set("zia.essentials.zia-width", true);
+    set("zia.urlbar.pop-up-blur", true);
+    set("zia.glance.thumbnail", true);
+    set("zia.media.hide-emoji", true);
+    set("zia.media.keep-with-pip", true);
+    set("zia.media.workspace-tint", true);
+    set("zia.pdf.dia-style", true);
+    set("zia.sidebar-panels.style", true);
+    set("zia.sidebar-panels.beside", true);
+    set("zia.welcome.show", true);
+    setString("zia.sound-bars.color", "artwork");
+    setString("zia.tab-numbers.color", "space");
+    setString("zia.multiview.icon-color", "space");
+    setString("zia.sidebar.space-label", "top");
+    setString("zia.sidebar.text-size", "default");
+    setString("zia.split.drop-style", "dia");
+    setString("zia.tab-numbers.key", "cmd");
+    setString("zia.pip.tuck-spot", "nearest");
+    setString("zia.glance.links", "off");
     set("zia.swipe.dia-arrow", true);
     // Dimming asleep tabs was on by default for a few releases and is now
     // off: switched off once for anyone who had it from then.
@@ -15049,11 +15085,11 @@
     });
     set("zia.urlbar.zia-look", true);
     set("zia.glass", false);
-    set("zia.folders.glass", false);
+    set("zia.folders.glass", true);
     set("zia.folders.bounce", true);
-    set("zia.folders.tint-when-open", false);
-    set("zia.folders.tint-card", false);
-    set("zia.folders.filing-box", true);
+    set("zia.folders.tint-when-open", true);
+    set("zia.folders.tint-card", true);
+    set("zia.folders.filing-box", false);
     // 2.95.11's "Zen's own address bar" is now "Zia's address bar", the other
     // way round, as the other options are: anyone who'd turned Zen's on
     // keeps it
@@ -15067,14 +15103,12 @@
     }
     // the ⋯ menu at the end of the toolbar, shown unless it's been switched off
     set("zia.toolbar.menu-button", true);
-    set("zia.essentials.fill-row", false);
+    set("zia.essentials.fill-row", true);
     set("zia.essentials.split", true);
     set("zia.essentials.glow", false);
     set("zia.spaces.pill", true);
+    setString("zia.essentials.style", "workspace-pill-flat");
     try {
-      if (defaults.getPrefType("zia.essentials.style") !== Services.prefs.PREF_STRING || defaults.getStringPref("zia.essentials.style") !== "default") {
-        defaults.setStringPref("zia.essentials.style", "default");
-      }
       if (Services.prefs.getBoolPref("zia.essentials.active-tab-style", false)) {
         Services.prefs.setStringPref("zia.essentials.style", "active-tab");
         Services.prefs.clearUserPref("zia.essentials.active-tab-style");
@@ -15088,13 +15122,7 @@
     // Dia's picture-in-picture has skip buttons and a progress line, which
     // Firefox only shows with its improved controls.
     set("media.videocontrols.picture-in-picture.improved-video-controls.enabled", true);
-    try {
-      if (defaults.getPrefType("zia.urlbar.position") !== Services.prefs.PREF_STRING || defaults.getStringPref("zia.urlbar.position") !== "top") {
-        defaults.setStringPref("zia.urlbar.position", "top");
-      }
-    } catch (err) {
-      noteError("zen defaults: set (2)", err);
-    }
+    setString("zia.urlbar.position", "top");
   }
 
   // Zen's gap round the page followed once it's been set (zen.theme.content-element-separation):
@@ -15296,9 +15324,9 @@
   // The colour the Multiview tab fills its grid icon with, one square per
   // video: Zia's blue, or the space's own colour.
   function multiviewColor() {
-    let choice = "zia";
+    let choice = "space";
     try {
-      choice = Services.prefs.getStringPref(MULTIVIEW_COLOR_PREF, "zia");
+      choice = Services.prefs.getStringPref(MULTIVIEW_COLOR_PREF, "space");
     } catch (err) {
       noteError("multiview: multiviewColor", err);
     }
@@ -15587,9 +15615,9 @@
 
   function glassFoldersOn() {
     try {
-      return Services.prefs.getBoolPref(GLASS_FOLDERS_PREF, false);
+      return Services.prefs.getBoolPref(GLASS_FOLDERS_PREF, true);
     } catch (err) {
-      return false;
+      return true;
     }
   }
 
@@ -15597,9 +15625,9 @@
 
   function folderFilingBoxOn() {
     try {
-      return Services.prefs.getBoolPref(FOLDER_FILING_BOX_PREF, true);
+      return Services.prefs.getBoolPref(FOLDER_FILING_BOX_PREF, false);
     } catch (err) {
-      return true;
+      return false;
     }
   }
 
@@ -19047,7 +19075,7 @@
 
   function fillEssentialRows() {
     const on =
-      Services.prefs.getBoolPref(FILL_ROW_PREF, false) &&
+      Services.prefs.getBoolPref(FILL_ROW_PREF, true) &&
       (Services.prefs.getBoolPref(ZIA_WIDTH_PREF, true) || Services.prefs.getBoolPref(TWO_PER_ROW_PREF, false)) &&
       root.getAttribute("zen-sidebar-expanded") === "true";
     if (!on && !hasFillRow) {
@@ -26118,11 +26146,11 @@
   const TAB_DROP_MIME = "application/x-moz-tabbrowser-tab";
 
   function throttleHighPollTabDrag() {
-    let enabled = Services.prefs.getBoolPref(TAB_DRAG_THROTTLE_PREF, false);
+    let enabled = Services.prefs.getBoolPref(TAB_DRAG_THROTTLE_PREF, true);
     let minIntervalMs = Math.max(2, Math.min(32, Services.prefs.getIntPref(TAB_DRAG_THROTTLE_MS_PREF, 8)));
 
     watchPrefs(TAB_DRAG_THROTTLE_PREF, () => {
-      enabled = Services.prefs.getBoolPref(TAB_DRAG_THROTTLE_PREF, false);
+      enabled = Services.prefs.getBoolPref(TAB_DRAG_THROTTLE_PREF, true);
       reset();
     });
     watchPrefs(TAB_DRAG_THROTTLE_MS_PREF, () => {
@@ -27280,7 +27308,7 @@
 
     // Zia blue or the space's colour for the number being typed
     const showColor = () => {
-      const space = Services.prefs.getStringPref(TAB_NUMBERS_COLOR_PREF, "zia") === "space";
+      const space = Services.prefs.getStringPref(TAB_NUMBERS_COLOR_PREF, "space") === "space";
       setAttr(root, "zia-tab-number-color", space ? "space" : null);
     };
     showColor();
@@ -35280,7 +35308,7 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
   const INSTALL_COUNT_DAY = "zia.install-count.day";
 
   function countInstallToday() {
-    if (!Services.prefs.getBoolPref("zia.install-count", true) || window.PrivateBrowsingUtils?.isWindowPrivate(window)) {
+    if (!Services.prefs.getBoolPref("zia.install-count", false) || window.PrivateBrowsingUtils?.isWindowPrivate(window)) {
       return;
     }
     const today = new Date().toISOString().slice(0, 10);

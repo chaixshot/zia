@@ -71,9 +71,9 @@
 
   function glassFoldersOn() {
     try {
-      return Services.prefs.getBoolPref(GLASS_FOLDERS_PREF, false);
+      return Services.prefs.getBoolPref(GLASS_FOLDERS_PREF, true);
     } catch (err) {
-      return false;
+      return true;
     }
   }
 
@@ -81,9 +81,9 @@
 
   function folderFilingBoxOn() {
     try {
-      return Services.prefs.getBoolPref(FOLDER_FILING_BOX_PREF, true);
+      return Services.prefs.getBoolPref(FOLDER_FILING_BOX_PREF, false);
     } catch (err) {
-      return true;
+      return false;
     }
   }
 

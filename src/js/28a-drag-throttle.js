@@ -10,11 +10,11 @@
   const TAB_DROP_MIME = "application/x-moz-tabbrowser-tab";
 
   function throttleHighPollTabDrag() {
-    let enabled = Services.prefs.getBoolPref(TAB_DRAG_THROTTLE_PREF, false);
+    let enabled = Services.prefs.getBoolPref(TAB_DRAG_THROTTLE_PREF, true);
     let minIntervalMs = Math.max(2, Math.min(32, Services.prefs.getIntPref(TAB_DRAG_THROTTLE_MS_PREF, 8)));
 
     watchPrefs(TAB_DRAG_THROTTLE_PREF, () => {
-      enabled = Services.prefs.getBoolPref(TAB_DRAG_THROTTLE_PREF, false);
+      enabled = Services.prefs.getBoolPref(TAB_DRAG_THROTTLE_PREF, true);
       reset();
     });
     watchPrefs(TAB_DRAG_THROTTLE_MS_PREF, () => {
