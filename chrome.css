@@ -137,7 +137,7 @@
   --zia-space-name-offset: 1.5px;
   --zia-space-pill-height: 34px;
   --zia-space-pill-bg: rgba(255, 255, 255, 0.16);
-  --zia-space-icon-gap: 8px;
+  --zia-space-icon-gap: 9.5px;
   --zia-folder-icon-offset: 0px;
   --zia-folder-mark-color: rgba(0, 0, 0, 0.75);
   --zia-text-size: calc(1.22rem - 0.4px);
@@ -3456,6 +3456,12 @@ zen-split-fake-tab {
 
 #zia-space-label[zia-has-icon]::before {
   content: attr(zia-icon);
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
   font-size: 16px;
   line-height: 1;
   margin-inline-end: var(--zia-space-icon-gap);
