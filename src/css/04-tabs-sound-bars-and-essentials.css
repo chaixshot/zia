@@ -5,6 +5,7 @@
     --zen-essential-tab-selected-bg-hover: rgba(102, 102, 104, 0.66) !important;
     outline: none !important;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16) !important;
+    container-type: size;
 
     /* cut to Zia's squircle with a mask: Zen cuts the icon's blurred
        colour round it to the essential's edge with overflow, and Firefox
@@ -23,11 +24,26 @@
       linear-gradient(#000 0 0) calc(var(--zia-sq-r) - 1px) 0 / calc(100% - 2 * var(--zia-sq-r) + 2px) 100% no-repeat,
       linear-gradient(#000 0 0) 0 calc(var(--zia-sq-r) - 1px) / 100% calc(100% - 2 * var(--zia-sq-r) + 2px) no-repeat !important;
 
+    /* Keep the rotating/drifting favicon backdrop (28s-ultra.js) as a square
+       sized from the tile's longer side (160cqmax × 160cqmax), explicitly
+       centered on the tile (50% - 80cqmax so oversized boxes never clamp to
+       0,0), and clear Zen's 43px padding/exclude-mask cutout so wide fill-row
+       essentials stay fully lit around every edge at all rotation angles
+       instead of clipping diagonally at the sides. */
     &::after {
-      inset: -30% !important;
-      border-radius: inherit !important;
+      inset: auto !important;
+      left: calc(50% - 80cqmax) !important;
+      top: calc(50% - 80cqmax) !important;
+      width: 160cqmax !important;
+      height: 160cqmax !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      mask-image: none !important;
+      border-radius: 0 !important;
+      background-size: cover !important;
+      background-repeat: no-repeat !important;
       filter: blur(9px) saturate(2.4) brightness(1.15) !important;
-      corner-shape: var(--zia-squircle) !important;
+      corner-shape: round !important;
     }
 
     &::before {
