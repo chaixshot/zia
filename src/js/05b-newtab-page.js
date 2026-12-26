@@ -2115,7 +2115,78 @@
     }
   }
 
-  function submitGoogleLensUpload(browser, rawBytes, mimeType, fileName = "image.png", query = "", newTab = false) {
+  function armGoogleLensAskRedirect(uploadUrl) {
+    const state = { bcId: null, done: false, timer: 0 };
+    const cleanup = () => {
+      if (state.done) {
+        return;
+      }
+      state.done = true;
+      clearTimeout(state.timer);
+      try {
+        Services.obs.removeObserver(observer, "http-on-examine-response");
+      } catch {}
+    };
+    const observer = {
+      observe(subject, topic) {
+        if (state.done || topic !== "http-on-examine-response") {
+          return;
+        }
+        try {
+          const channel = subject.QueryInterface(Ci.nsIHttpChannel);
+          if (channel.requestMethod !== "POST" || channel.URI?.spec !== uploadUrl) {
+            return;
+          }
+          if (state.bcId) {
+            const li = channel.loadInfo;
+            const chBcId = li?.browsingContextID || li?.topBrowsingContextID || 0;
+            if (chBcId && chBcId !== state.bcId) {
+              return;
+            }
+          }
+          const status = channel.responseStatus;
+          if (status < 300 || status >= 400) {
+            cleanup();
+            return;
+          }
+          const loc = channel.getResponseHeader("Location");
+          if (!loc) {
+            cleanup();
+            return;
+          }
+          const target = new URL(loc, uploadUrl);
+          if (target.pathname === "/search") {
+            target.searchParams.set("udm", "50");
+            channel.setResponseHeader("Location", target.toString(), false);
+          }
+          cleanup();
+        } catch (err) {
+          noteError("lens: ask redirect", err);
+          cleanup();
+        }
+      },
+    };
+    Services.obs.addObserver(observer, "http-on-examine-response");
+    state.timer = setTimeout(cleanup, 15000);
+    return {
+      setBrowser(targetBrowser) {
+        try {
+          state.bcId = targetBrowser?.browsingContext?.id || null;
+        } catch {}
+      },
+      cancel: cleanup,
+    };
+  }
+
+  function submitGoogleLensUpload(
+    browser,
+    rawBytes,
+    mimeType,
+    fileName = "image.png",
+    query = "",
+    newTab = false,
+    askMode = false
+  ) {
     if (!rawBytes?.length || rawBytes.length > ZIA_NEWTAB_MAX_IMAGE_BYTES || !/^image\/[a-z0-9.+-]+$/i.test(mimeType || "")) {
       return false;
     }
@@ -2147,6 +2218,7 @@
     parts.push(`--${boundary}--\r\n`);
     const body = parts.join("");
 
+    let askHook = null;
     try {
       const dataStream = Cc["@mozilla.org/io/string-input-stream;1"].createInstance(Ci.nsIStringInputStream);
       dataStream.setByteStringData(body);
@@ -2154,19 +2226,28 @@
       mimeStream.addHeader("Content-Type", `multipart/form-data; boundary=${boundary}`);
       mimeStream.setData(dataStream);
 
-      const uri = Services.io.newURI(ZIA_NEWTAB_LENS_UPLOAD_URL);
+      const uploadUrl = ZIA_NEWTAB_LENS_UPLOAD_URL;
+      const uri = Services.io.newURI(uploadUrl);
       const triggeringPrincipal = Services.scriptSecurityManager.createNullPrincipal({});
+      if (askMode) {
+        askHook = armGoogleLensAskRedirect(uploadUrl);
+      }
       if (newTab) {
-        gBrowser.selectedTab = gBrowser.addTrustedTab(ZIA_NEWTAB_LENS_UPLOAD_URL, {
+        const tab = gBrowser.addTrustedTab(uploadUrl, {
           triggeringPrincipal,
           postData: mimeStream,
           relatedToCurrent: true,
         });
+        askHook?.setBrowser(tab?.linkedBrowser);
+        gBrowser.selectedTab = tab;
       } else {
-        (browser || gBrowser.selectedBrowser)?.loadURI(uri, { triggeringPrincipal, postData: mimeStream });
+        const targetBrowser = browser || gBrowser.selectedBrowser;
+        askHook?.setBrowser(targetBrowser);
+        targetBrowser?.loadURI(uri, { triggeringPrincipal, postData: mimeStream });
       }
       return true;
     } catch (err) {
+      askHook?.cancel();
       noteError("newtab: image search", err);
       return false;
     }
@@ -2185,7 +2266,8 @@
       return false;
     }
     const browser = doc?.defaultView?.browsingContext?.embedderElement || gBrowser.selectedBrowser;
-    return submitGoogleLensUpload(browser, rawBytes, mimeRaw, payload.name, payload.query, newTab);
+    const askMode = payload?.mode === "ask";
+    return submitGoogleLensUpload(browser, rawBytes, mimeRaw, payload.name, payload.query, newTab, askMode);
   }
 
   function switchToTabFromNewTab(tabKey, browserId) {

@@ -781,7 +781,7 @@
 
   function updatePlaceholder() {
     if (attachedImage) {
-      input.placeholder = "Search this image with Google Lens...";
+      input.placeholder = "Search or ask about this image...";
     } else if (activeSearchMode?.name) {
       input.placeholder = `Search ${activeSearchMode.name}...`;
     } else if (searchEngineName) {
@@ -851,7 +851,7 @@
     }
     if (sendGoLabel) {
       if (attachedImage) {
-        sendGoLabel.textContent = "Lens";
+        sendGoLabel.textContent = active?.kind === "image-ask" ? "Ask" : "Lens";
       } else if (isSiteMode) {
         const siteName = (activeSearchMode.name || activeSearchMode.engineName || "").trim();
         sendGoLabel.replaceChildren();
@@ -885,7 +885,13 @@
     }
     sendBtn.setAttribute(
       "aria-label",
-      isSiteMode ? `Search ${activeSearchMode.name || activeSearchMode.engineName || ""}`.trim() : "Search"
+      attachedImage
+        ? active?.kind === "image-ask"
+          ? "Ask about this image"
+          : "Search with Google Lens"
+        : isSiteMode
+          ? `Search ${activeSearchMode.name || activeSearchMode.engineName || ""}`.trim()
+          : "Search"
     );
   }
 
@@ -1251,10 +1257,35 @@
     }, 3200);
   }
 
+  function renderImageActionRows() {
+    if (!attachedImage) {
+      return;
+    }
+    const typed = input.value.trim();
+    const prevKey = selectedIndex >= 0 ? itemSelectionKey(items[selectedIndex]) : null;
+    const imageItems = [
+      {
+        kind: "lens",
+        heuristic: true,
+        title: typed || "Search this image",
+        subtitle: "Lens",
+        query: typed,
+      },
+      {
+        kind: "image-ask",
+        title: typed || "Ask about this image",
+        subtitle: "Ask",
+        query: typed,
+      },
+    ];
+    renderResults(imageItems, typed, false, true, prevKey, null);
+  }
+
   function renderAttachment() {
     attachmentsEl.replaceChildren();
     if (!attachedImage) {
       attachmentsEl.hidden = true;
+      hideResults();
       updatePlaceholder();
       updateSendState();
       return;
@@ -1292,9 +1323,10 @@
       renderSearchModePill();
     }
     stopComposerSweep();
-    hideResults();
+    request("urlbarCancel");
+    request("stopSearchSuggestions");
     updatePlaceholder();
-    updateSendState();
+    renderImageActionRows();
   }
 
   function attachImageFile(file) {
@@ -1420,6 +1452,12 @@
       add("rect", { x: "6", y: "5", width: "12", height: "16", rx: "2" });
       add("path", { d: "M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2" });
       add("path", { d: "M9 11h6M9 15h4" });
+    } else if (kind === "lens") {
+      add("path", { d: "M4 8V6a2 2 0 0 1 2-2h2" });
+      add("path", { d: "M16 4h2a2 2 0 0 1 2 2v2" });
+      add("path", { d: "M20 16v2a2 2 0 0 1-2 2h-2" });
+      add("path", { d: "M8 20H6a2 2 0 0 1-2-2v-2" });
+      add("circle", { cx: "12", cy: "12", r: "3.2" });
     } else if (kind === "ask") {
       add("path", { d: "M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" });
     } else if (kind === "url") {
@@ -1632,9 +1670,11 @@
     }
 
     const fallbackIconKind = (kind) =>
-      kind === "ask"
-        ? "ask"
-        : kind === "bookmark"
+      kind === "lens"
+        ? "lens"
+        : kind === "ask" || kind === "image-ask"
+          ? "ask"
+          : kind === "bookmark"
         ? "bookmarks"
         : kind === "history" || kind === "recent-search"
           ? "history"
@@ -1692,6 +1732,8 @@
                   item.kind === "action" ||
                   item.kind === "space" ||
                   item.kind === "site-search" ||
+                  item.kind === "lens" ||
+                  item.kind === "image-ask" ||
                   item.kind === "ask" ||
                   item.kind === "search" ||
                   item.kind === "recent-search" ||
@@ -1842,6 +1884,9 @@
     if (!item) {
       return null;
     }
+    if (item.kind === "lens" || item.kind === "image-ask") {
+      return item.kind;
+    }
     if (item.kind === "search" || item.kind === "recent-search" || item.kind === "engine" || item.kind === "site-search") {
       return `${item.kind}:${item.engineName || ""}:${(item.query || item.title || "").toLowerCase()}`;
     }
@@ -1973,7 +2018,11 @@
     const raw = input.value;
     const typed = raw.trim();
     activeQueryTyped = raw;
-    if (attachedImage || (!typed && !activeSearchMode)) {
+    if (attachedImage) {
+      renderImageActionRows();
+      return;
+    }
+    if (!typed && !activeSearchMode) {
       hideResults();
       return;
     }
@@ -1992,6 +2041,17 @@
 
   function activateItem(item, newTab = false, rowEl = null) {
     if (!item) {
+      return;
+    }
+    if ((item.kind === "lens" || item.kind === "image-ask") && attachedImage) {
+      request("imageSearch", {
+        name: attachedImage.name,
+        mimeType: attachedImage.mimeType,
+        base64: attachedImage.base64,
+        query: input.value.trim(),
+        mode: item.kind === "image-ask" ? "ask" : "lens",
+        newTab,
+      });
       return;
     }
     if (item.nativeId) {
@@ -2028,11 +2088,13 @@
 
   function submitCurrent(newTab = false) {
     if (attachedImage) {
+      const mode = items[selectedIndex]?.kind === "image-ask" ? "ask" : "lens";
       request("imageSearch", {
         name: attachedImage.name,
         mimeType: attachedImage.mimeType,
         base64: attachedImage.base64,
         query: input.value.trim(),
+        mode,
         newTab,
       });
       return;
@@ -2439,7 +2501,18 @@
       event.preventDefault();
       submitCurrent(event.ctrlKey || event.metaKey);
     } else if (event.key === "Escape") {
-      if (!resultsWrap.hidden) {
+      if (attachedImage) {
+        event.preventDefault();
+        if (input.value) {
+          input.value = "";
+          lastTyped = "";
+          renderImageActionRows();
+        } else {
+          attachedImage = null;
+          imageFileInput.value = "";
+          renderAttachment();
+        }
+      } else if (!resultsWrap.hidden) {
         event.preventDefault();
         hideResults();
       } else if (input.value) {
@@ -2452,11 +2525,6 @@
       } else if (activeSearchMode) {
         event.preventDefault();
         exitSearchMode();
-      } else if (attachedImage) {
-        event.preventDefault();
-        attachedImage = null;
-        imageFileInput.value = "";
-        renderAttachment();
       }
     }
   });
