@@ -8700,6 +8700,9 @@ findbar {
    curve to 0.2s ease-out (leaving Zen's 0.25s open spring intact), and let
    zia.uc.js apply [zia-compact-hidden="true"] only after the slide finishes. */
 @media -moz-pref("zen.view.compact.hide-tabbar") or -moz-pref("zen.view.use-single-toolbar") {
+  /* Exclude [style*="transition: none"] so Zen's inline style.transition = "none" at the
+     end of animateCompactMode() still snaps translate to --zen-compact-hidden-translate
+     without popping the sidebar back onto screen for a second 200ms close slide. */
   :root[zen-compact-mode="true"]:not([customizing], [inDOMFullscreen="true"], [zen-compact-animating], [zen-renaming-tab="true"])
     #navigator-toolbox:not(
       [zen-has-hover],
@@ -8710,7 +8713,8 @@ findbar {
       [movingtab],
       [zen-compact-mode-active],
       [animate="true"],
-      [zia-renaming-group-input="true"]
+      [zia-renaming-group-input="true"],
+      [style*="transition: none"]
     ) {
     transition: translate 0.2s cubic-bezier(0.22, 0.61, 0.36, 1) !important;
   }
