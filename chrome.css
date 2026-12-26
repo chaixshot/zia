@@ -2080,6 +2080,7 @@
     --zen-essential-tab-selected-bg-hover: rgba(102, 102, 104, 0.66) !important;
     outline: none !important;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16) !important;
+    --zia-essential-glow-image: var(--zen-essential-tab-icon);
     container-type: size;
 
     /* cut to Zia's squircle with a mask: Zen cuts the icon's blurred
@@ -2115,8 +2116,13 @@
       padding: 0 !important;
       mask-image: none !important;
       border-radius: 0 !important;
-      background-size: cover !important;
-      background-repeat: no-repeat !important;
+      /* Two-layer backdrop: tiled 140cqmin copies orbit and shift around the rim
+         so radially symmetrical logos (like Zen's) still animate visibly, while
+         the cover base layer fills any transparent corners edge-to-edge. */
+      background-image: var(--zia-essential-glow-image), var(--zia-essential-glow-image) !important;
+      background-size: 140cqmin 140cqmin, cover !important;
+      background-repeat: repeat, no-repeat !important;
+      background-position: center, center !important;
       filter: blur(9px) saturate(2.4) brightness(1.15) !important;
       corner-shape: round !important;
     }
@@ -2596,8 +2602,8 @@ tab-group[split-view-group]:has(.tabbrowser-tab[zia-split-of]) {
 
 /* The glow and tint: the half you're in, over the whole tile */
 @media -moz-pref("zen.theme.essentials-favicon-bg") {
-  .tabbrowser-tab[zen-essential][zia-split-tile][visuallyselected] > .tab-stack > .tab-background::after {
-    background-image: var(--zia-split-glow, var(--zen-essential-tab-icon)) !important;
+  .tabbrowser-tab[zen-essential][zia-split-tile][visuallyselected] > .tab-stack > .tab-background {
+    --zia-essential-glow-image: var(--zia-split-glow, var(--zen-essential-tab-icon));
   }
 }
 
