@@ -73,19 +73,48 @@
   margin-block-start: calc(var(--zia-top-row-space) - 8px) !important;
 }
 
-/* In compact multiple-toolbar mode, #titlebar already carries Zen's 5px compact padding,
-   so zero extra top margin keeps the workspace pill / buttons 7px from the flyout's top
-   edge (matching non-compact's 7px/8px/9px spacing) and vertically centered with #back-button. */
-:root[zen-compact-mode="true"]:not([zen-single-toolbar="true"]) #titlebar > #zen-sidebar-top-buttons {
-  margin-block-start: calc(var(--zia-top-row-space) - 6.5px) !important;
+/* Compact multiple-toolbar flyout: lock #zen-sidebar-top-buttons to #nav-bar's exact
+   y = B + var(--zia-card-top-gap) when the top toolbar stays visible.
+   #navigator-toolbox:not([animate="true"]) sits at top = B + max(gap, 6px) / 2 and
+   #titlebar adds --zen-toolbox-padding (5px), so subtracting both cancels the flyout
+   offset to 0.00px across normal/maximized Windows, macOS, Linux, and custom card gaps
+   (clamped at -var(--zen-toolbox-padding) for edge-to-edge 0px gap so the row never
+   clips above the floating sidebar card). */
+@media not -moz-pref("zen.view.compact.hide-toolbar") {
+  :root[zen-compact-mode="true"][zen-sidebar-expanded="true"]:not([zen-single-toolbar="true"])
+    #navigator-toolbox:not([animate="true"]) > #titlebar > #zen-sidebar-top-buttons {
+    margin-block-start: max(
+      calc(var(--zia-card-top-gap) - max(var(--zia-card-gap), 6px) / 2 - var(--zen-toolbox-padding, 5px)),
+      calc(-1 * var(--zen-toolbox-padding, 5px))
+    ) !important;
+  }
 }
 
-/* While Zen slides the sidebar in or out on switching compact mode, the
-   top row keeps the spacing it has outside compact mode: with compact's,
-   the row and everything under it rode 5.5px high through the slide and
-   dropped into place as it ended. */
-:root[zen-compact-mode="true"][zen-compact-animating] #navigator-toolbox[animate="true"] > #titlebar > #zen-sidebar-top-buttons {
+@media -moz-pref("zen.view.compact.hide-toolbar") {
+  :root[zen-compact-mode="true"][zen-sidebar-expanded="true"]:not([zen-single-toolbar="true"])
+    #navigator-toolbox:not([animate="true"]) > #titlebar > #zen-sidebar-top-buttons {
+    margin-block-start: 0 !important;
+  }
+}
+
+/* Neutralize Zen's compact-only 1px inline-start padding on the top-buttons target so
+   sidebar toolbar buttons don't shift horizontally between docked and compact flyout. */
+:root[zen-compact-mode="true"][zen-sidebar-expanded="true"]:not([zen-single-toolbar="true"])
+  #navigator-toolbox:not([animate="true"]) #zen-sidebar-top-buttons-customization-target {
+  padding-inline-start: 0 !important;
+}
+
+/* While Zen slides the sidebar in or out on switching compact mode, keep docked mode's
+   exact top margin so the workspace indicator, sidebar buttons, and tab strip never jump
+   vertically mid-slide or snap on settle. */
+:root[zen-compact-mode="true"][zen-compact-animating]:is([zen-single-toolbar="true"], :not([zen-sidebar-expanded="true"]))
+  #navigator-toolbox[animate="true"] > #titlebar > #zen-sidebar-top-buttons {
   margin-block-start: calc(var(--zia-top-row-space) - 2.5px) !important;
+}
+
+:root[zen-compact-mode="true"][zen-compact-animating][zen-sidebar-expanded="true"]:not([zen-single-toolbar="true"])
+  #navigator-toolbox[animate="true"] #zen-sidebar-top-buttons {
+  margin-block-start: var(--zia-card-top-gap) !important;
 }
 
 /* The flyout sidebar floats with half Zia's card gap all round (as Dia's) (top, side and
@@ -93,31 +122,22 @@
    with the window's edges. (At least the usual gap with the page edge to edge:
    flush in the window's corner, the window's own rounder corner cut into the
    sidebar's there, so its corners didn't match.) Its panel sits inside a padding of Zen's float,
-   so the side offset takes that back off. The same with Zen's single toolbar,
-   which it had been left out of: flush there, the window's own rounded corner
-   cut into the sidebar's beside it. (Zen's extra top offset there, for
-   Windows' border along the window's top, is kept.) */
+   so the side offset takes that back off. Zen's extra top offset (--zen-sidebar-compact-top-offset)
+   for Windows' 1px top border in normal (unmaximized) windows applies to both single-toolbar
+   and multiple-toolbar modes so the flyout aligns identically in normal and maximized windows. */
 :root[zen-compact-mode="true"] #navigator-toolbox:not([animate="true"]) {
   margin-top: 0 !important;
-  top: calc(max(var(--zia-card-gap), 6px) / 2) !important;
+  top: calc(max(var(--zia-card-gap), 6px) / 2 + var(--zen-sidebar-compact-top-offset, 0px)) !important;
   bottom: calc(max(var(--zia-card-gap), 6px) / 2) !important;
   height: auto !important;
-}
-
-:root[zen-compact-mode="true"][zen-single-toolbar="true"] #navigator-toolbox:not([animate="true"]) {
-  top: calc(max(var(--zia-card-gap), 6px) / 2 + var(--zen-sidebar-compact-top-offset, 0px)) !important;
 }
 
 /* The Customize Collapsed Sidebar mod (#544): its gaps above and below the collapsed sidebar
    in compact mode are kept in place of Zia's (the mod sets them only while it's on and the
    sidebar's collapsed); Zia's own placing had the sidebar start at the window's top. */
 :root[zen-compact-mode="true"]:not([zen-sidebar-expanded="true"]) #navigator-toolbox:not([animate="true"]) {
-  top: var(--custom-sidebar-compact-top-margin, calc(max(var(--zia-card-gap), 6px) / 2)) !important;
-  bottom: var(--custom-sidebar-compact-bottom-margin, calc(max(var(--zia-card-gap), 6px) / 2)) !important;
-}
-
-:root[zen-compact-mode="true"][zen-single-toolbar="true"]:not([zen-sidebar-expanded="true"]) #navigator-toolbox:not([animate="true"]) {
   top: var(--custom-sidebar-compact-top-margin, calc(max(var(--zia-card-gap), 6px) / 2 + var(--zen-sidebar-compact-top-offset, 0px))) !important;
+  bottom: var(--custom-sidebar-compact-bottom-margin, calc(max(var(--zia-card-gap), 6px) / 2)) !important;
 }
 
 /* Zen's collapsed sidebar, the toolbar staying up while it's out: the toolbar keeps the
