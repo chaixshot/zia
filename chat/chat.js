@@ -14,6 +14,9 @@
   const attachBtn = document.getElementById("attach-btn");
   const visionBtn = document.getElementById("vision-btn");
   const sendBtn = document.getElementById("send-btn");
+  const sandboxBtn = document.getElementById("sandbox-btn");
+  const sandboxLabel = document.getElementById("sandbox-label");
+  const newChatBtn = document.getElementById("new-chat-btn");
 
   const composerSweep = document.getElementById("composer-sweep");
   const sweepBloomRect = document.getElementById("sweep-bloom-rect");
@@ -34,7 +37,11 @@
   let visionEnabled = false;
   let attachedImages = []; // [{ id, name, objectUrl }]
   let chatContext = { siblingTitle: "", siblingUrl: "", workspaceIcons: [] };
+  let agyStatus = { sandboxDir: "", sandboxName: "zia-chat-sandbox", agyFound: true, connected: false };
   let messages = [];
+  let reqSeq = 0;
+  let activeTurn = null; // { requestId, promptText, bodyEl, noteEl, actionsEl, authRowEl, responseText, hasChunk }
+  const turnsById = new Map();
 
   function svgIcon(paths, size = 14) {
     const svg = document.createElementNS(SVG_NS, "svg");
@@ -391,9 +398,53 @@
     inputEl.style.height = `${Math.min(140, Math.max(24, inputEl.scrollHeight))}px`;
   }
 
+  const sendArrowIcon = () => svgIcon(["M12 19V5", "m6 11 6-6 6 6"], 14);
+  const stopSquareIcon = () => {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", "12");
+    svg.setAttribute("height", "12");
+    svg.setAttribute("fill", "currentColor");
+    svg.setAttribute("aria-hidden", "true");
+    const rect = document.createElementNS(SVG_NS, "rect");
+    rect.setAttribute("x", "5");
+    rect.setAttribute("y", "5");
+    rect.setAttribute("width", "14");
+    rect.setAttribute("height", "14");
+    rect.setAttribute("rx", "2.5");
+    svg.append(rect);
+    return svg;
+  };
+
   function updateSendState() {
+    const isStreaming = !!activeTurn;
+    sendBtn.classList.toggle("is-streaming", isStreaming);
+    if (isStreaming) {
+      sendBtn.disabled = false;
+      sendBtn.setAttribute("aria-label", "Stop generating");
+      sendBtn.title = "Stop generating";
+      sendBtn.replaceChildren(stopSquareIcon());
+      return;
+    }
     const canSend = !!inputEl.value.trim() || attachedImages.length > 0;
     sendBtn.disabled = !canSend;
+    sendBtn.setAttribute("aria-label", "Send message");
+    sendBtn.title = "Send message";
+    sendBtn.replaceChildren(sendArrowIcon());
+  }
+
+  function applyStatus(status) {
+    if (!status || typeof status !== "object") {
+      return;
+    }
+    agyStatus = { ...agyStatus, ...status };
+    if (sandboxLabel) {
+      sandboxLabel.textContent = agyStatus.sandboxName || "Sandbox folder";
+    }
+    if (sandboxBtn) {
+      const pathNote = agyStatus.sandboxDir ? `${agyStatus.sandboxDir}\n` : "";
+      sandboxBtn.title = `${pathNote}Antigravity sandbox folder (no writes outside) — click to change`;
+    }
   }
 
   function notifyTitle(titleText) {
@@ -402,13 +453,38 @@
     document.dispatchEvent(new CustomEvent("ZiaChat:Title", { detail: JSON.stringify({ title: clean }) }));
   }
 
-  function renderAssistantPlaceholder(promptText, hadVision) {
-    const target = chatContext.siblingTitle ? ` ("${chatContext.siblingTitle}")` : "";
-    const visionNote = hadVision ? " with a tab screenshot attached" : "";
-    return {
-      text: `Ready for AI integration — your prompt${visionNote}${target ? ` about ${chatContext.siblingTitle}` : ""} was captured in the chat UI.`,
-      note: "UI preview · Connect an AI provider later to stream live answers here.",
-    };
+  function scrollFeedToBottom(force = false) {
+    if (!feedEl) {
+      return;
+    }
+    const nearBottom = feedEl.scrollHeight - feedEl.scrollTop - feedEl.clientHeight < 96;
+    if (force || nearBottom) {
+      feedEl.scrollTop = feedEl.scrollHeight;
+    }
+  }
+
+  function sendPromptToHost(turnState) {
+    activeTurn = turnState;
+    turnsById.set(turnState.requestId, turnState);
+    turnState.responseText = "";
+    turnState.hasChunk = false;
+    turnState.bodyEl.textContent = "Thinking...";
+    turnState.bodyEl.classList.add("is-pending");
+    turnState.noteEl.textContent = "";
+    turnState.noteEl.classList.remove("is-error");
+    turnState.noteEl.hidden = true;
+    turnState.authRowEl.replaceChildren();
+    turnState.authRowEl.hidden = true;
+    turnState.actionsEl.hidden = true;
+    updateSendState();
+    document.dispatchEvent(
+      new CustomEvent("ZiaChat:Prompt", {
+        detail: JSON.stringify({
+          requestId: turnState.requestId,
+          text: turnState.promptText,
+        }),
+      })
+    );
   }
 
   function appendTurn(promptText, images, hadVision) {
@@ -453,21 +529,37 @@
     }
     turn.append(userWrap);
 
-    // Assistant reply (left-aligned borderless prose + subtle Dia action icons)
-    const reply = renderAssistantPlaceholder(promptText, hadVision);
+    // Assistant reply (live streaming from Antigravity ACP)
     const asst = document.createElement("div");
     asst.className = "msg-assistant";
 
     const body = document.createElement("div");
-    body.className = "msg-assistant-body";
-    body.textContent = reply.text;
+    body.className = "msg-assistant-body is-pending";
+    body.textContent = "Thinking...";
 
     const note = document.createElement("div");
     note.className = "msg-assistant-note";
-    note.textContent = reply.note;
+    note.hidden = true;
+
+    const authRow = document.createElement("div");
+    authRow.className = "msg-auth-row";
+    authRow.hidden = true;
 
     const actions = document.createElement("div");
     actions.className = "msg-actions";
+    actions.hidden = true;
+
+    const requestId = `req-${Date.now().toString(36)}-${++reqSeq}`;
+    const turnState = {
+      requestId,
+      promptText,
+      bodyEl: body,
+      noteEl: note,
+      authRowEl: authRow,
+      actionsEl: actions,
+      responseText: "",
+      hasChunk: false,
+    };
 
     const upBtn = document.createElement("button");
     upBtn.type = "button";
@@ -504,19 +596,116 @@
     const copySvg = () => svgIcon(["M8 8m0 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2z", "M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"]);
     copyBtn.append(copySvg());
     copyBtn.addEventListener("click", () => {
-      navigator.clipboard?.writeText(reply.text).catch(() => {});
+      navigator.clipboard?.writeText(turnState.responseText || body.textContent || "").catch(() => {});
       copyBtn.replaceChildren(svgIcon(["M20 6 9 17l-5-5"]));
       setTimeout(() => copyBtn.replaceChildren(copySvg()), 1200);
     });
 
     actions.append(upBtn, downBtn, copyBtn);
-    asst.append(body, note, actions);
+    asst.append(body, note, authRow, actions);
     turn.append(asst);
     feedEl.append(turn);
-    feedEl.scrollTop = feedEl.scrollHeight;
+    scrollFeedToBottom(true);
+
+    sendPromptToHost(turnState);
+  }
+
+  function handleStreamEvent(data) {
+    const turnState = turnsById.get(data?.requestId);
+    if (!turnState) {
+      return;
+    }
+    if (data.type === "chunk" && typeof data.text === "string") {
+      if (!turnState.hasChunk) {
+        turnState.hasChunk = true;
+        turnState.bodyEl.classList.remove("is-pending");
+        turnState.bodyEl.textContent = "";
+      }
+      turnState.responseText += data.text;
+      turnState.bodyEl.textContent = turnState.responseText;
+      scrollFeedToBottom(false);
+    } else if (data.type === "thought") {
+      if (!turnState.hasChunk) {
+        turnState.bodyEl.textContent = "Thinking...";
+      }
+    } else if (data.type === "blocked") {
+      turnState.noteEl.textContent = data.reason || "Blocked write outside sandbox folder.";
+      turnState.noteEl.classList.remove("is-error");
+      turnState.noteEl.hidden = false;
+      scrollFeedToBottom(false);
+    } else if (data.type === "done") {
+      if (!turnState.hasChunk) {
+        turnState.bodyEl.classList.remove("is-pending");
+        turnState.bodyEl.textContent = data.stopReason === "cancelled" ? "Stopped." : "(No response)";
+      }
+      turnState.actionsEl.hidden = !turnState.responseText;
+      if (activeTurn === turnState) {
+        activeTurn = null;
+        updateSendState();
+      }
+      turnsById.delete(turnState.requestId);
+      scrollFeedToBottom(false);
+    } else if (data.type === "auth_required") {
+      turnState.bodyEl.classList.remove("is-pending");
+      turnState.bodyEl.textContent = "Sign in to your Google Antigravity account to chat.";
+      turnState.authRowEl.replaceChildren();
+      const signInBtn = document.createElement("button");
+      signInBtn.type = "button";
+      signInBtn.className = "msg-auth-btn";
+      signInBtn.textContent = "Sign in with Google";
+      signInBtn.addEventListener("click", () => {
+        signInBtn.disabled = true;
+        signInBtn.textContent = "Waiting for sign-in...";
+        document.dispatchEvent(
+          new CustomEvent("ZiaChat:Auth", { detail: JSON.stringify({ requestId: turnState.requestId }) })
+        );
+      });
+      turnState.authRowEl.append(signInBtn);
+      turnState.authRowEl.hidden = false;
+      if (activeTurn === turnState) {
+        activeTurn = null;
+        updateSendState();
+      }
+      scrollFeedToBottom(true);
+    } else if (data.type === "error") {
+      turnState.bodyEl.classList.remove("is-pending");
+      if (!turnState.hasChunk) {
+        turnState.bodyEl.textContent = "Could not get a reply from Antigravity.";
+      }
+      turnState.noteEl.textContent = data.message || "Unknown error.";
+      turnState.noteEl.classList.add("is-error");
+      turnState.noteEl.hidden = false;
+      if (activeTurn === turnState) {
+        activeTurn = null;
+        updateSendState();
+      }
+      turnsById.delete(turnState.requestId);
+      scrollFeedToBottom(true);
+    }
+  }
+
+  function resetChat() {
+    if (activeTurn) {
+      document.dispatchEvent(new CustomEvent("ZiaChat:Cancel"));
+      activeTurn = null;
+    }
+    turnsById.clear();
+    messages = [];
+    feedEl.replaceChildren();
+    feedEl.hidden = true;
+    emptyEl.hidden = false;
+    inputEl.placeholder = "What do you want to know?";
+    notifyTitle("New Chat");
+    document.dispatchEvent(new CustomEvent("ZiaChat:NewSession"));
+    updateSendState();
+    inputEl.focus();
   }
 
   function submitPrompt(overrideText = null) {
+    if (activeTurn && overrideText === null) {
+      document.dispatchEvent(new CustomEvent("ZiaChat:Cancel"));
+      return;
+    }
     const text = (overrideText !== null ? overrideText : inputEl.value).trim();
     const imgs = overrideText !== null ? [] : attachedImages.slice();
     if (!text && !imgs.length) {
@@ -574,6 +763,10 @@
   });
 
   sendBtn.addEventListener("click", () => submitPrompt());
+  sandboxBtn?.addEventListener("click", () => {
+    document.dispatchEvent(new CustomEvent("ZiaChat:PickSandbox"));
+  });
+  newChatBtn?.addEventListener("click", () => resetChat());
 
   composerEl.addEventListener("dragover", (event) => {
     if (event.dataTransfer?.types?.includes("Files")) {
@@ -600,6 +793,40 @@
   document.addEventListener("ZiaChat:Context", (event) => {
     try {
       applyContext(JSON.parse(event.detail));
+    } catch {}
+  });
+
+  document.addEventListener("ZiaChat:Status", (event) => {
+    try {
+      applyStatus(JSON.parse(event.detail));
+    } catch {}
+  });
+
+  document.addEventListener("ZiaChat:Stream", (event) => {
+    try {
+      handleStreamEvent(JSON.parse(event.detail));
+    } catch {}
+  });
+
+  document.addEventListener("ZiaChat:AuthResult", (event) => {
+    try {
+      const res = JSON.parse(event.detail);
+      const turnState = res?.requestId ? turnsById.get(res.requestId) : null;
+      if (!turnState) {
+        return;
+      }
+      if (res.ok) {
+        sendPromptToHost(turnState);
+      } else {
+        turnState.noteEl.textContent = res.message || "Sign-in did not complete.";
+        turnState.noteEl.classList.add("is-error");
+        turnState.noteEl.hidden = false;
+        const btn = turnState.authRowEl.querySelector(".msg-auth-btn");
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "Sign in with Google";
+        }
+      }
     } catch {}
   });
 

@@ -535,3 +535,108 @@ body {
 .send-btn:not(:disabled):active {
   transform: scale(0.93);
 }
+
+.send-btn.is-streaming {
+  background: var(--nt-send-ready-bg);
+  color: var(--nt-send-ready-ink);
+  cursor: pointer;
+}
+
+/* ---------- Subtle top bar (sandbox folder picker + new chat) ---------- */
+.chat-topbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 16px 2px;
+  min-height: 30px;
+}
+
+.sandbox-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(76%, 320px);
+  height: 26px;
+  padding: 0 10px 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--nt-pill-border);
+  background: color-mix(in srgb, var(--nt-card-bg) 55%, transparent);
+  color: var(--nt-text-dim);
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 140ms var(--nt-ease), color 140ms var(--nt-ease), border-color 140ms var(--nt-ease);
+}
+
+.sandbox-pill:hover {
+  background: var(--nt-pill-hover-bg);
+  color: var(--nt-text);
+  border-color: var(--nt-card-border-hover);
+}
+
+.sandbox-pill svg {
+  flex: none;
+  opacity: 0.78;
+}
+
+.sandbox-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar-new-btn {
+  width: 26px;
+  height: 26px;
+}
+
+/* ---------- Live Antigravity status, auth & error states ---------- */
+.msg-assistant-body.is-pending {
+  color: var(--nt-text-faint);
+}
+
+.msg-assistant-note.is-error {
+  color: #f87171;
+}
+
+:root[data-theme="light"] .msg-assistant-note.is-error {
+  color: #dc2626;
+}
+
+.msg-auth-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.msg-auth-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--nt-send-ready-bg);
+  color: var(--nt-send-ready-ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 560;
+  cursor: pointer;
+  transition: opacity 140ms var(--nt-ease), transform 140ms var(--nt-spring);
+}
+
+.msg-auth-btn:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.msg-auth-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

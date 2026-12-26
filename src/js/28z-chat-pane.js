@@ -1,7 +1,261 @@
   /* ---------- Dia-style top-bar Add button, popover & split-tab Chat pane ---------- */
   const ZIA_CHAT_URL = "chrome://sine/content/zia/chat/index.html";
+  const ZIA_AGY_MODULE_URL = "chrome://sine/content/zia/actors/ZiaAgyClient.sys.mjs";
   const ZIA_CHAT_DOCS = new Set();
   const ZIA_CHAT_PENDING_PROMPTS = new WeakMap();
+  const ZIA_CHAT_SESSIONS = new WeakMap(); // doc -> { sessionId, activeRequestId, unsubscribe }
+  let cachedAgyClient = undefined;
+
+  function getZiaAgyClient() {
+    if (cachedAgyClient !== undefined) {
+      return cachedAgyClient;
+    }
+    try {
+      const mod = ChromeUtils.importESModule(ZIA_AGY_MODULE_URL);
+      cachedAgyClient = mod?.ZiaAgyClient || null;
+    } catch (err) {
+      noteError("chat pane: load ZiaAgyClient", err);
+      cachedAgyClient = null;
+    }
+    return cachedAgyClient;
+  }
+
+  function dispatchChatEvent(doc, name, detail) {
+    try {
+      if (!doc?.defaultView || doc.defaultView.closed) {
+        return;
+      }
+      doc.dispatchEvent(new doc.defaultView.CustomEvent(name, { detail: JSON.stringify(detail) }));
+    } catch {
+      ZIA_CHAT_DOCS.delete(doc);
+    }
+  }
+
+  async function pushStatusToZiaChat(doc) {
+    const agy = getZiaAgyClient();
+    if (!agy) {
+      dispatchChatEvent(doc, "ZiaChat:Status", {
+        sandboxDir: "",
+        sandboxName: "Unavailable",
+        agyFound: false,
+        connected: false,
+      });
+      return;
+    }
+    try {
+      const status = await agy.getStatus();
+      dispatchChatEvent(doc, "ZiaChat:Status", status);
+    } catch (err) {
+      noteError("chat pane: status", err);
+    }
+  }
+
+  function broadcastStatusToZiaChats() {
+    for (const doc of [...ZIA_CHAT_DOCS]) {
+      if (!doc.defaultView || doc.defaultView.closed) {
+        ZIA_CHAT_DOCS.delete(doc);
+        continue;
+      }
+      pushStatusToZiaChat(doc);
+    }
+  }
+
+  function extractAcpChunkText(update) {
+    if (!update || typeof update !== "object") {
+      return "";
+    }
+    const content = update.content;
+    if (typeof content === "string") {
+      return content;
+    }
+    if (content && typeof content === "object") {
+      if (typeof content.text === "string") {
+        return content.text;
+      }
+      if (Array.isArray(content)) {
+        return content
+          .map((part) => (typeof part === "string" ? part : typeof part?.text === "string" ? part.text : ""))
+          .join("");
+      }
+    }
+    if (typeof update.text === "string") {
+      return update.text;
+    }
+    return "";
+  }
+
+  function teardownChatSession(doc, cancelActive = true) {
+    const rec = ZIA_CHAT_SESSIONS.get(doc);
+    if (!rec) {
+      return;
+    }
+    if (cancelActive && rec.sessionId && rec.activeRequestId) {
+      try {
+        getZiaAgyClient()?.cancelSession(rec.sessionId);
+      } catch {}
+    }
+    try {
+      rec.unsubscribe?.();
+    } catch {}
+    ZIA_CHAT_SESSIONS.delete(doc);
+  }
+
+  async function handleChatPrompt(doc, payload) {
+    const requestId = String(payload?.requestId || "");
+    const text = typeof payload?.text === "string" ? payload.text.trim() : "";
+    if (!requestId || !text) {
+      return;
+    }
+    const agy = getZiaAgyClient();
+    if (!agy) {
+      dispatchChatEvent(doc, "ZiaChat:Stream", {
+        requestId,
+        type: "error",
+        message: "Antigravity bridge module could not be loaded.",
+      });
+      return;
+    }
+
+    let rec = ZIA_CHAT_SESSIONS.get(doc);
+    if (!rec) {
+      rec = { sessionId: null, activeRequestId: null, unsubscribe: null };
+      ZIA_CHAT_SESSIONS.set(doc, rec);
+    }
+    rec.activeRequestId = requestId;
+
+    const bindSession = (sessionId) => {
+      try {
+        rec.unsubscribe?.();
+      } catch {}
+      rec.sessionId = sessionId;
+      rec.unsubscribe = agy.subscribeSession(sessionId, (evt) => {
+        const activeId = rec.activeRequestId;
+        if (!activeId) {
+          return;
+        }
+        if (evt.type === "sandbox_blocked") {
+          dispatchChatEvent(doc, "ZiaChat:Stream", {
+            requestId: activeId,
+            type: "blocked",
+            reason: evt.reason || "Blocked action outside sandbox folder.",
+          });
+          return;
+        }
+        if (evt.type !== "update" || !evt.update) {
+          return;
+        }
+        const update = evt.update;
+        const kind = String(update.sessionUpdate || update.session_update || update.type || "");
+        if (kind === "agent_message_chunk") {
+          const chunkText = extractAcpChunkText(update);
+          if (chunkText) {
+            dispatchChatEvent(doc, "ZiaChat:Stream", {
+              requestId: activeId,
+              type: "chunk",
+              text: chunkText,
+            });
+          }
+        } else if (kind === "agent_thought_chunk") {
+          dispatchChatEvent(doc, "ZiaChat:Stream", {
+            requestId: activeId,
+            type: "thought",
+          });
+        }
+      });
+    };
+
+    try {
+      if (!rec.sessionId) {
+        const created = await agy.createSession();
+        bindSession(created.sessionId);
+        pushStatusToZiaChat(doc);
+      }
+      const res = await agy.sendPrompt(rec.sessionId, text);
+      if (rec.activeRequestId === requestId) {
+        rec.activeRequestId = null;
+      }
+      dispatchChatEvent(doc, "ZiaChat:Stream", {
+        requestId,
+        type: "done",
+        stopReason: res?.stopReason || res?.stop_reason || "end_turn",
+      });
+    } catch (err) {
+      if (rec.activeRequestId === requestId) {
+        rec.activeRequestId = null;
+      }
+      if (err?.code === "AGY_EXITED") {
+        teardownChatSession(doc, false);
+      }
+      const needsAuth =
+        err?.rpcCode === -32000 ||
+        /authentication required/i.test(String(err?.message || ""));
+      if (needsAuth) {
+        dispatchChatEvent(doc, "ZiaChat:Stream", {
+          requestId,
+          type: "auth_required",
+          message: "Sign in to Antigravity to send messages.",
+        });
+      } else {
+        dispatchChatEvent(doc, "ZiaChat:Stream", {
+          requestId,
+          type: "error",
+          code: err?.code || "",
+          message: String(err?.message || "Failed to reach Antigravity."),
+        });
+      }
+      pushStatusToZiaChat(doc);
+    }
+  }
+
+  async function handlePickSandboxFolder(doc) {
+    const agy = getZiaAgyClient();
+    if (!agy) {
+      return;
+    }
+    try {
+      const fp = Cc["@mozilla.org/filepicker;1"].createInstance(Ci.nsIFilePicker);
+      fp.init(window.browsingContext, "Choose Antigravity Sandbox Folder", Ci.nsIFilePicker.modeGetFolder);
+      try {
+        const cur = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+        cur.initWithPath(agy.getSandboxDir());
+        if (cur.exists() && cur.isDirectory()) {
+          fp.displayDirectory = cur;
+        }
+      } catch {}
+      const rv = await new Promise((resolve) => fp.open(resolve));
+      if (rv !== Ci.nsIFilePicker.returnOK || !fp.file?.path) {
+        return;
+      }
+      for (const openDoc of [...ZIA_CHAT_DOCS]) {
+        teardownChatSession(openDoc, true);
+      }
+      await agy.setSandboxDir(fp.file.path);
+      broadcastStatusToZiaChats();
+      dispatchChatEvent(doc, "ZiaChat:SandboxChanged", { sandboxDir: agy.getSandboxDir() });
+    } catch (err) {
+      noteError("chat pane: pick sandbox", err);
+    }
+  }
+
+  async function handleChatAuth(doc, payload) {
+    const agy = getZiaAgyClient();
+    if (!agy) {
+      return;
+    }
+    const requestId = String(payload?.requestId || "");
+    try {
+      await agy.authenticate("oauth-personal");
+      teardownChatSession(doc, false);
+      broadcastStatusToZiaChats();
+      dispatchChatEvent(doc, "ZiaChat:AuthResult", { ok: true, requestId });
+    } catch (err) {
+      dispatchChatEvent(doc, "ZiaChat:AuthResult", {
+        ok: false,
+        requestId,
+        message: String(err?.message || "Sign-in was cancelled or failed."),
+      });
+    }
+  }
 
   function isZiaChat(uri) {
     const spec = typeof uri === "string" ? uri : uri?.spec || "";
@@ -126,6 +380,7 @@
     const flushInitial = () => {
       pushThemeToZiaChat(doc);
       pushContextToZiaChat(doc);
+      pushStatusToZiaChat(doc);
       try {
         const container = browser?.closest?.(".browserSidebarContainer");
         if (container && typeof updatePaneBar === "function") {
@@ -160,14 +415,54 @@
         }
       } catch {}
     };
+    const onPrompt = (event) => {
+      try {
+        handleChatPrompt(doc, JSON.parse(event.detail));
+      } catch (err) {
+        noteError("chat pane: prompt", err);
+      }
+    };
+    const onCancel = () => {
+      const rec = ZIA_CHAT_SESSIONS.get(doc);
+      if (rec?.sessionId) {
+        try {
+          getZiaAgyClient()?.cancelSession(rec.sessionId);
+        } catch {}
+      }
+    };
+    const onPickSandbox = () => {
+      handlePickSandboxFolder(doc);
+    };
+    const onAuth = (event) => {
+      let payload = {};
+      try {
+        payload = event.detail ? JSON.parse(event.detail) : {};
+      } catch {}
+      handleChatAuth(doc, payload);
+    };
+    const onNewSession = () => {
+      teardownChatSession(doc, true);
+      pushStatusToZiaChat(doc);
+    };
 
     doc.addEventListener("ZiaChat:Ready", onReady);
     doc.addEventListener("ZiaChat:Title", onTitle);
+    doc.addEventListener("ZiaChat:Prompt", onPrompt);
+    doc.addEventListener("ZiaChat:Cancel", onCancel);
+    doc.addEventListener("ZiaChat:PickSandbox", onPickSandbox);
+    doc.addEventListener("ZiaChat:Auth", onAuth);
+    doc.addEventListener("ZiaChat:NewSession", onNewSession);
     doc.defaultView?.addEventListener(
       "unload",
       () => {
         doc.removeEventListener("ZiaChat:Ready", onReady);
         doc.removeEventListener("ZiaChat:Title", onTitle);
+        doc.removeEventListener("ZiaChat:Prompt", onPrompt);
+        doc.removeEventListener("ZiaChat:Cancel", onCancel);
+        doc.removeEventListener("ZiaChat:PickSandbox", onPickSandbox);
+        doc.removeEventListener("ZiaChat:Auth", onAuth);
+        doc.removeEventListener("ZiaChat:NewSession", onNewSession);
+        teardownChatSession(doc, true);
         ZIA_CHAT_DOCS.delete(doc);
       },
       { once: true }

@@ -13,6 +13,22 @@
   </div>
 
   <main class="chat-shell" id="chat-shell">
+    <!-- Subtle sandbox & new-chat bar -->
+    <header class="chat-topbar" id="chat-topbar" aria-label="Chat controls">
+      <button type="button" class="sandbox-pill" id="sandbox-btn" title="Choose Antigravity sandbox folder (no writes outside)">
+        <svg viewBox="0 0 24 24" width="12.5" height="12.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+        </svg>
+        <span class="sandbox-label" id="sandbox-label">Sandbox folder</span>
+      </button>
+      <button type="button" class="icon-btn topbar-new-btn" id="new-chat-btn" title="New chat" aria-label="New chat">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 5v14"/>
+          <path d="M5 12h14"/>
+        </svg>
+      </button>
+    </header>
+
     <!-- Scrollable message feed (shown once conversation begins) -->
     <div class="chat-feed" id="chat-feed" hidden aria-live="polite"></div>
 
