@@ -34,7 +34,7 @@
       padding: 0 !important;
       mask-image: none !important;
       border-radius: 0 !important;
-      background-size: 160cqmin !important;
+      background-size: max(160cqmin, calc(2 * (var(--zen-essential-backdrop-bleed, 40px) + var(--zen-essential-bg-margin, 3px)))) !important;
       filter: blur(9px) saturate(2.4) brightness(1.15) !important;
       corner-shape: round !important;
     }
