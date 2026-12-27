@@ -15,6 +15,7 @@
     tab: null,
     target: null,
     dragInitialSelected: null,
+    autoSwitchedFrom: null,
     lastSelect: null,
     dragStartedAt: 0,
     side: null,
@@ -445,7 +446,7 @@
     const origLeft = parseFloat(cs.marginLeft) || 0;
     const origRight = parseFloat(cs.marginRight) || 0;
     const shiftPx = (box.width + splitCardGap()) / 2;
-    const sp = { host, origLeft, origRight, shiftPx, side: null, selfSplit: !!selfSplit, hideTimer: 0 };
+    const sp = { host, origLeft, origRight, shiftPx, side: null, selfSplit: !!selfSplit, waitingForTarget: false, hideTimer: 0 };
     splitDrop.singlePush = sp;
     return sp;
   }
@@ -473,8 +474,10 @@
     if (!sp?.host?.isConnected || !side) {
       return;
     }
-    if (sp.selfSplit) {
-      sp.side = side;
+    if (sp.selfSplit || sp.waitingForTarget) {
+      if (sp.selfSplit) {
+        sp.side = side;
+      }
       return;
     }
     if (sp.side === side) {
@@ -497,6 +500,7 @@
       clearTimeout(sp.hideTimer);
       sp.hideTimer = 0;
     }
+    sp.waitingForTarget = false;
     const host = sp.host;
     const wasBlank = !!host?.hasAttribute?.("zia-self-split-blank");
     if (!keepState) {
@@ -976,9 +980,62 @@
 
   const PRESS_SELECT_MS = 1500;
 
+  function adjacentSplitNeighbor(tab) {
+    if (!tab || !gBrowser.isTab?.(tab)) {
+      return null;
+    }
+    const workspaceId = tab.getAttribute("zen-workspace-id") || window.gZenWorkspaces?.activeWorkspace || "";
+    const list = (gBrowser.visibleTabs || [...gBrowser.tabs]).filter((c) => {
+      if (!c || c.closing || !c.isConnected || c.hidden) {
+        return false;
+      }
+      if (c.hasAttribute("zen-empty-tab") || c.hasAttribute("zen-essential")) {
+        return false;
+      }
+      if (workspaceId && c.getAttribute("zen-workspace-id") && c.getAttribute("zen-workspace-id") !== workspaceId) {
+        return false;
+      }
+      if (c.closest?.("zen-folder[collapsed], tab-group[collapsed]")) {
+        return false;
+      }
+      return true;
+    });
+    const idx = list.indexOf(tab);
+    if (idx === -1) {
+      return null;
+    }
+    const isUsable = (c) =>
+      c &&
+      c !== tab &&
+      !c.splitView &&
+      !c.group?.hasAttribute?.("split-view-group") &&
+      !c.ziaSplit?.id &&
+      !c.hasAttribute("zia-split-tile") &&
+      c.pinned === tab.pinned &&
+      canSplitWith(tab, c);
+    for (let i = idx + 1; i < list.length; i++) {
+      if (isUsable(list[i])) {
+        return list[i];
+      }
+    }
+    for (let i = idx - 1; i >= 0; i--) {
+      if (isUsable(list[i])) {
+        return list[i];
+      }
+    }
+    return null;
+  }
+
   function splitTargetFor(tab) {
     const initial = splitDrop.dragInitialSelected;
     if (initial && !initial.closing && initial.isConnected && !initial.hidden) {
+      if (initial !== tab) {
+        return initial;
+      }
+      const neighbor = adjacentSplitNeighbor(tab);
+      if (neighbor) {
+        return neighbor;
+      }
       return initial;
     }
     if (gBrowser.selectedTab && gBrowser.selectedTab !== tab) {
@@ -997,7 +1054,14 @@
         return previous;
       }
     }
-    return gBrowser.selectedTab;
+    const current = gBrowser.selectedTab;
+    if (current === tab) {
+      const neighbor = adjacentSplitNeighbor(tab);
+      if (neighbor) {
+        return neighbor;
+      }
+    }
+    return current;
   }
 
   function canSplitWith(tab, current = gBrowser.selectedTab) {
@@ -1197,8 +1261,19 @@
         return;
       }
       switched = true;
-      if (target && splitDrop.tab === tab && overlay.hasAttribute("open") && gBrowser.selectedTab !== target) {
-        gBrowser.selectedTab = target;
+      if (target && splitDrop.tab === tab && overlay.hasAttribute("open")) {
+        if (gBrowser.selectedTab !== target) {
+          if (gBrowser.selectedTab === tab && !splitDrop.autoSwitchedFrom) {
+            splitDrop.autoSwitchedFrom = tab;
+          }
+          gBrowser.selectedTab = target;
+        }
+        if (splitDrop.singlePush?.waitingForTarget) {
+          splitDrop.singlePush.waitingForTarget = false;
+          if (splitDrop.side) {
+            applySingleSplitPush(splitDrop.side);
+          }
+        }
       }
     };
 
@@ -1211,6 +1286,9 @@
       const joinState = initJoinSplitState(target);
       const selfSplit = !joinState && isSelfSplitPair(tab, target);
       const sp = !joinState ? initSingleSplitPush(box, selfSplit) : null;
+      if (sp && !selfSplit && target && gBrowser.selectedTab !== target) {
+        sp.waitingForTarget = true;
+      }
       const colCount = joinState ? joinState.panes.length + 1 : 2;
       const isColLayout = !!joinState?.isColLayout;
       const layoutKey = `${isColLayout ? "col" : "row"}:${colCount}`;
@@ -1279,6 +1357,15 @@
   function hideSplitDrop(event, settleSide = null, keepCache = false, settleRect = null) {
     const overlay = splitDrop.overlay;
     window.__ziaDiaSplitActive = false;
+    const restoreAutoSwitchedTab = () => {
+      const prev = splitDrop.autoSwitchedFrom;
+      splitDrop.autoSwitchedFrom = null;
+      if (prev && prev.isConnected && !prev.closing && !prev.hidden && gBrowser.selectedTab !== prev) {
+        try {
+          gBrowser.selectedTab = prev;
+        } catch {}
+      }
+    };
     if (!overlay?.hasAttribute("open")) {
       if (!keepCache) {
         if (splitDrop.dia || splitDrop.diaCache) {
@@ -1290,11 +1377,21 @@
         if (splitDrop.singlePush) {
           restoreSingleSplitPush(false, false);
         }
+        if (!settleSide) {
+          restoreAutoSwitchedTab();
+        } else {
+          splitDrop.autoSwitchedFrom = null;
+        }
         splitDrop.tab = null;
         splitDrop.target = null;
         splitDrop.side = null;
       }
       return;
+    }
+    if (settleSide) {
+      splitDrop.autoSwitchedFrom = null;
+    } else {
+      restoreAutoSwitchedTab();
     }
     overlay.removeAttribute("shown");
     overlay.removeAttribute("open");
@@ -1748,6 +1845,7 @@
       splitDrop.diaGap = null;
       splitDrop.diaFallbackBg = null;
       splitDrop.dragInitialSelected = null;
+      splitDrop.autoSwitchedFrom = null;
       splitDrop.tab = null;
       splitDrop.target = null;
       splitDrop.side = null;
