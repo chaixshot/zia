@@ -4,6 +4,28 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.191] — 2026-12-27
+
+### Added
+- **Sandboxed Antigravity ACP integration in Zia Chat (`actors/ZiaAgyClient.sys.mjs`, `src/js/28z-chat-pane.js`, `chat/`):**
+  - Connects Zia Chat to the local Antigravity CLI over ACP with folder-scoped sandboxing (writes/exec outside the chosen folder blocked), streaming Markdown rendering (headings, lists, tables, fenced code blocks with Copy, clickable links), and smooth right-edge drawer expansion.
+  - Added Dia-style `+` context picker (open tabs, folders/groups, domain groups, images) and live webpage reading via `ZiaChild.sys.mjs`.
+  - Added persistent chat history (`zia-chat-history.json`), searchable date-grouped dropdown in the **`Chat / <title> ⌄`** header bar (and standalone main `#urlbar`), `+ New chat` action, conversation continuation, and tilted overlapping website icon stacks on each history row.
+  - Added **Circle to Snip** (freehand circle-to-rectangle region capture) on the Chat composer and as a customizable toolbar widget (`zia-circle-snip-button`) that auto-opens Zia Chat with the snipped PNG attached.
+- **Zen Library–style media preview lightbox** when clicking image attachments in both New Tab and Zia Chat (`×`, `<`/`>`, dimensions, Copy image, Save).
+- **`Lens` and `Ask` image-search modes** in both the New Tab searchbox and `#urlbar`.
+
+### Changed
+- **Updated default Zia preferences** (`preferences.json`, `src/js/15-zen-defaults.js`) to match the fork's intended defaults (`workspace-pill-flat` essentials, glass/tinted folders, favicon glow, accent loading bar, blur-over-video, high-poll drag throttle, artwork sound bars, space-colored tab numbers & multiview icon) and registered missing CSS-read pref defaults.
+- **Refined Zia Chat styling** to match the New Tab searchbox card design (single-line composer, border sweep, responsive empty-state scaling) and made New Tab split-pane topbars seamlessly translucent.
+
+### Fixed
+- **Split-view dragging polish (`src/js/09-split-drop-cards.js`, `src/css/10-split-drop-cards.css`):**
+  - Dragging the active tab now auto-pairs with the visible tab directly below it (or above if last) and restores selection if cancelled.
+  - Dragging the sole tab in a workspace now reveals clean blank workspace space instead of duplicating the tab on the opposite half, creating `[tab | New Tab]` on drop.
+- **Internal browser URLs (`about:profiles`, `about:*`, `file:`, `chrome:`, `view-source:`):** Fixed navigation from the New Tab searchbox (`src/js/05b-newtab-page.js`, `newtab/newtab.js`).
+- **Workspace & sidebar polish:** Restored smooth contrasting dark↔light workspace switch transitions, aligned the sidebar top row and workspace indicator with `#nav-bar` without compact hide/unhide shift, fixed compact sidebar collapse rebound, and fixed rotating essential favicon glow clipping on wide tiles.
+
 ## [2.122.160] — 2026-12-22
 
 ### Fixed
