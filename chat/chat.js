@@ -1000,6 +1000,507 @@
     sendPromptToHost(turnState);
   }
 
+  /* ---------- Safe DOM Markdown renderer (headings, lists, code, tables, links, inline) ---------- */
+  function isSafeHref(raw) {
+    if (!raw || typeof raw !== "string") {
+      return "";
+    }
+    const trimmed = raw.trim();
+    if (/^(https?:\/\/|mailto:)/i.test(trimmed)) {
+      return trimmed;
+    }
+    return "";
+  }
+
+  function makeLinkNode(label, href) {
+    const a = document.createElement("a");
+    a.className = "md-link";
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.title = href;
+    a.addEventListener("click", (event) => {
+      event.preventDefault();
+      document.dispatchEvent(new CustomEvent("ZiaChat:OpenUrl", { detail: JSON.stringify({ url: href }) }));
+    });
+    if (typeof label === "string") {
+      appendInlineMarkdown(a, label, true);
+    } else {
+      a.textContent = href;
+    }
+    return a;
+  }
+
+  function appendInlineMarkdown(parent, text, insideLink = false) {
+    if (!text) {
+      return;
+    }
+    const len = text.length;
+    let i = 0;
+    let buf = "";
+    const flush = () => {
+      if (buf) {
+        parent.append(document.createTextNode(buf));
+        buf = "";
+      }
+    };
+
+    while (i < len) {
+      const ch = text[i];
+
+      // Backslash escape for punctuation
+      if (ch === "\\" && i + 1 < len && /[\\`*_{}[\]()#+\-.!~|>]/.test(text[i + 1])) {
+        buf += text[i + 1];
+        i += 2;
+        continue;
+      }
+
+      // Inline code (`...` or ``...``)
+      if (ch === "`") {
+        let ticks = 1;
+        while (i + ticks < len && text[i + ticks] === "`") ticks++;
+        const delim = "`".repeat(ticks);
+        const close = text.indexOf(delim, i + ticks);
+        if (close !== -1) {
+          flush();
+          let codeText = text.slice(i + ticks, close);
+          if (codeText.length >= 2 && codeText.startsWith(" ") && codeText.endsWith(" ") && /[^ ]/.test(codeText)) {
+            codeText = codeText.slice(1, -1);
+          }
+          const code = document.createElement("code");
+          code.className = "md-inline-code";
+          code.textContent = codeText;
+          parent.append(code);
+          i = close + ticks;
+          continue;
+        }
+      }
+
+      // Markdown link [label](url)
+      if (!insideLink && ch === "[") {
+        const closeBracket = text.indexOf("]", i + 1);
+        if (closeBracket !== -1 && text[closeBracket + 1] === "(") {
+          let depth = 1;
+          let j = closeBracket + 2;
+          while (j < len && depth > 0) {
+            if (text[j] === "(") depth++;
+            else if (text[j] === ")") depth--;
+            if (depth > 0) j++;
+          }
+          if (depth === 0) {
+            const label = text.slice(i + 1, closeBracket);
+            const rawTarget = text.slice(closeBracket + 2, j).trim().split(/\s+/)[0].replace(/^<|>$/g, "");
+            const safe = isSafeHref(rawTarget);
+            if (safe) {
+              flush();
+              parent.append(makeLinkNode(label || safe, safe));
+              i = j + 1;
+              continue;
+            }
+          }
+        }
+      }
+
+      // Bare URL https://... or http://...
+      if (!insideLink && (ch === "h" || ch === "H") && /^https?:\/\//i.test(text.slice(i))) {
+        const m = text.slice(i).match(/^https?:\/\/[^\s<>()]+(?:\([^\s<>()]*\)[^\s<>()]*)*/i);
+        if (m) {
+          let url = m[0];
+          while (/[.,;:!?]$/.test(url)) {
+            url = url.slice(0, -1);
+          }
+          const safe = isSafeHref(url);
+          if (safe) {
+            flush();
+            const a = document.createElement("a");
+            a.className = "md-link";
+            a.href = safe;
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            a.textContent = safe;
+            a.addEventListener("click", (event) => {
+              event.preventDefault();
+              document.dispatchEvent(new CustomEvent("ZiaChat:OpenUrl", { detail: JSON.stringify({ url: safe }) }));
+            });
+            parent.append(a);
+            i += url.length;
+            continue;
+          }
+        }
+      }
+
+      // Bold + italic ***...***
+      if (text.startsWith("***", i)) {
+        const close = text.indexOf("***", i + 3);
+        if (close > i + 3) {
+          flush();
+          const strong = document.createElement("strong");
+          const em = document.createElement("em");
+          appendInlineMarkdown(em, text.slice(i + 3, close), insideLink);
+          strong.append(em);
+          parent.append(strong);
+          i = close + 3;
+          continue;
+        }
+      }
+
+      // Bold **...** or __...__
+      if (text.startsWith("**", i) || (text.startsWith("__", i) && (i === 0 || !/\w/.test(text[i - 1])))) {
+        const marker = text.slice(i, i + 2);
+        const close = text.indexOf(marker, i + 2);
+        if (close > i + 2 && text[i + 2] !== " ") {
+          flush();
+          const strong = document.createElement("strong");
+          appendInlineMarkdown(strong, text.slice(i + 2, close), insideLink);
+          parent.append(strong);
+          i = close + 2;
+          continue;
+        }
+      }
+
+      // Strikethrough ~~...~~
+      if (text.startsWith("~~", i)) {
+        const close = text.indexOf("~~", i + 2);
+        if (close > i + 2) {
+          flush();
+          const del = document.createElement("del");
+          appendInlineMarkdown(del, text.slice(i + 2, close), insideLink);
+          parent.append(del);
+          i = close + 2;
+          continue;
+        }
+      }
+
+      // Italic *...* or _..._ (word-boundary safe for underscores)
+      if ((ch === "*" && text[i + 1] !== "*") || (ch === "_" && text[i + 1] !== "_" && (i === 0 || !/\w/.test(text[i - 1])))) {
+        if (i + 1 < len && text[i + 1] !== " ") {
+          let close = -1;
+          let searchFrom = i + 1;
+          while (searchFrom < len) {
+            const idx = text.indexOf(ch, searchFrom);
+            if (idx === -1) break;
+            if (text[idx - 1] !== "\\" && text[idx - 1] !== " " && text[idx + 1] !== ch) {
+              if (ch === "_" && idx + 1 < len && /\w/.test(text[idx + 1])) {
+                searchFrom = idx + 1;
+                continue;
+              }
+              close = idx;
+              break;
+            }
+            searchFrom = idx + 1;
+          }
+          if (close > i + 1) {
+            flush();
+            const em = document.createElement("em");
+            appendInlineMarkdown(em, text.slice(i + 1, close), insideLink);
+            parent.append(em);
+            i = close + 1;
+            continue;
+          }
+        }
+      }
+
+      buf += ch;
+      i++;
+    }
+    flush();
+  }
+
+  function splitTableCells(line) {
+    let s = line.trim();
+    if (s.startsWith("|")) s = s.slice(1);
+    if (s.endsWith("|")) s = s.slice(0, -1);
+    return s.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
+  }
+
+  function isTableDivider(line) {
+    const trimmed = line.trim();
+    if (!trimmed.includes("|") && !trimmed.includes("-")) return false;
+    const cells = splitTableCells(trimmed);
+    return cells.length > 0 && cells.every((c) => /^:?-{3,}:?$/.test(c));
+  }
+
+  function buildCodeBlockNode(lang, codeText) {
+    const wrap = document.createElement("div");
+    wrap.className = "md-code-block";
+
+    const bar = document.createElement("div");
+    bar.className = "md-code-bar";
+    const langEl = document.createElement("span");
+    langEl.className = "md-code-lang";
+    langEl.textContent = lang || "code";
+
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "md-code-copy";
+    copy.textContent = "Copy";
+    copy.addEventListener("click", () => {
+      navigator.clipboard?.writeText(codeText).catch(() => {});
+      copy.textContent = "Copied";
+      setTimeout(() => {
+        copy.textContent = "Copy";
+      }, 1200);
+    });
+    bar.append(langEl, copy);
+
+    const pre = document.createElement("pre");
+    const code = document.createElement("code");
+    if (lang) {
+      code.dataset.lang = lang;
+    }
+    code.textContent = codeText;
+    pre.append(code);
+    wrap.append(bar, pre);
+    return wrap;
+  }
+
+  function renderMarkdownBlocks(markdown) {
+    const frag = document.createDocumentFragment();
+    const lines = String(markdown || "").replace(/\r\n?/g, "\n").split("\n");
+    const n = lines.length;
+    let i = 0;
+
+    const isBlockStart = (idx) => {
+      if (idx >= n) return true;
+      const l = lines[idx];
+      if (!l.trim()) return true;
+      if (/^\s*(`{3,}|~{3,})/.test(l)) return true;
+      if (/^\s{0,3}#{1,6}\s+/.test(l)) return true;
+      if (/^\s{0,3}(?:[-*_]\s*){3,}$/.test(l)) return true;
+      if (/^\s{0,3}>/.test(l)) return true;
+      if (/^\s*(?:[-*+]|\d+[.)])\s+/.test(l)) return true;
+      if (idx + 1 < n && l.includes("|") && isTableDivider(lines[idx + 1])) return true;
+      return false;
+    };
+
+    while (i < n) {
+      const line = lines[i];
+
+      if (!line.trim()) {
+        i++;
+        continue;
+      }
+
+      // Fenced code block (``` or ~~~)
+      const fenceMatch = line.match(/^\s*(`{3,}|~{3,})\s*([^\s`~]*)/);
+      if (fenceMatch) {
+        const fenceChar = fenceMatch[1][0];
+        const fenceLen = fenceMatch[1].length;
+        const lang = fenceMatch[2] || "";
+        const closeRe = new RegExp(`^\\s*${fenceChar}{${fenceLen},}\\s*$`);
+        i++;
+        const codeLines = [];
+        while (i < n && !closeRe.test(lines[i])) {
+          codeLines.push(lines[i]);
+          i++;
+        }
+        if (i < n) i++; // skip closing fence
+        frag.append(buildCodeBlockNode(lang, codeLines.join("\n")));
+        continue;
+      }
+
+      // Heading (# .. ######)
+      const headMatch = line.match(/^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/);
+      if (headMatch) {
+        const level = Math.min(6, headMatch[1].length);
+        const h = document.createElement(`h${level}`);
+        h.className = `md-h md-h${level}`;
+        appendInlineMarkdown(h, headMatch[2]);
+        frag.append(h);
+        i++;
+        continue;
+      }
+
+      // Horizontal rule
+      if (/^\s{0,3}(?:[-*_]\s*){3,}$/.test(line)) {
+        const hr = document.createElement("hr");
+        hr.className = "md-hr";
+        frag.append(hr);
+        i++;
+        continue;
+      }
+
+      // Blockquote
+      if (/^\s{0,3}>/.test(line)) {
+        const qLines = [];
+        while (i < n && /^\s{0,3}>/.test(lines[i])) {
+          qLines.push(lines[i].replace(/^\s{0,3}>\s?/, ""));
+          i++;
+        }
+        const bq = document.createElement("blockquote");
+        bq.className = "md-blockquote";
+        bq.append(renderMarkdownBlocks(qLines.join("\n")));
+        frag.append(bq);
+        continue;
+      }
+
+      // GFM Table
+      if (i + 1 < n && line.includes("|") && isTableDivider(lines[i + 1])) {
+        const headers = splitTableCells(line);
+        const aligns = splitTableCells(lines[i + 1]).map((c) => {
+          if (c.startsWith(":") && c.endsWith(":")) return "center";
+          if (c.endsWith(":")) return "right";
+          return "left";
+        });
+        i += 2;
+        const wrap = document.createElement("div");
+        wrap.className = "md-table-wrap";
+        const table = document.createElement("table");
+        table.className = "md-table";
+        const thead = document.createElement("thead");
+        const htr = document.createElement("tr");
+        headers.forEach((cell, idx) => {
+          const th = document.createElement("th");
+          if (aligns[idx]) th.style.textAlign = aligns[idx];
+          appendInlineMarkdown(th, cell);
+          htr.append(th);
+        });
+        thead.append(htr);
+        table.append(thead);
+
+        const tbody = document.createElement("tbody");
+        while (i < n && lines[i].trim() && lines[i].includes("|")) {
+          const rowCells = splitTableCells(lines[i]);
+          const tr = document.createElement("tr");
+          for (let c = 0; c < Math.max(headers.length, rowCells.length); c++) {
+            const td = document.createElement("td");
+            if (aligns[c]) td.style.textAlign = aligns[c];
+            appendInlineMarkdown(td, rowCells[c] || "");
+            tr.append(td);
+          }
+          tbody.append(tr);
+          i++;
+        }
+        table.append(tbody);
+        wrap.append(table);
+        frag.append(wrap);
+        continue;
+      }
+
+      // Lists (supports nested indentation and ul/ol switching)
+      const listMatch = line.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
+      if (listMatch) {
+        const stack = []; // [{ indent, tag, el }]
+        while (i < n) {
+          const cur = lines[i];
+          const m = cur.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
+          if (m) {
+            const indent = m[1].replace(/\t/g, "  ").length;
+            const tag = /^\d/.test(m[2]) ? "ol" : "ul";
+            let content = m[3];
+            let taskState = null;
+            const taskMatch = content.match(/^\[([ xX])\]\s+(.*)$/);
+            if (taskMatch) {
+              taskState = taskMatch[1].toLowerCase() === "x";
+              content = taskMatch[2];
+            }
+
+            while (stack.length > 1 && indent < stack[stack.length - 1].indent) {
+              stack.pop();
+            }
+            if (!stack.length || indent > stack[stack.length - 1].indent) {
+              const listEl = document.createElement(tag);
+              listEl.className = tag === "ol" ? "md-ol" : "md-ul";
+              if (tag === "ol") {
+                const startNum = parseInt(m[2], 10);
+                if (startNum && startNum !== 1) listEl.start = startNum;
+              }
+              if (stack.length) {
+                const parentList = stack[stack.length - 1].el;
+                const lastLi = parentList.lastElementChild;
+                if (lastLi) {
+                  lastLi.append(listEl);
+                } else {
+                  parentList.append(listEl);
+                }
+              } else {
+                frag.append(listEl);
+              }
+              stack.push({ indent, tag, el: listEl });
+            } else if (stack[stack.length - 1].tag !== tag) {
+              const parentEntry = stack.length > 1 ? stack[stack.length - 2] : null;
+              stack.pop();
+              const listEl = document.createElement(tag);
+              listEl.className = tag === "ol" ? "md-ol" : "md-ul";
+              if (parentEntry?.el?.lastElementChild) {
+                parentEntry.el.lastElementChild.append(listEl);
+              } else {
+                frag.append(listEl);
+              }
+              stack.push({ indent, tag, el: listEl });
+            }
+
+            const li = document.createElement("li");
+            if (taskState !== null) {
+              li.className = "md-task-item";
+              const cb = document.createElement("input");
+              cb.type = "checkbox";
+              cb.checked = taskState;
+              cb.disabled = true;
+              cb.className = "md-task-box";
+              li.append(cb);
+            }
+            appendInlineMarkdown(li, content);
+            stack[stack.length - 1].el.append(li);
+            i++;
+          } else if (cur.trim() && stack.length && /^\s+/.test(cur) && !isBlockStart(i)) {
+            // Indented continuation line of previous list item
+            const lastLi = stack[stack.length - 1].el.lastElementChild;
+            if (lastLi) {
+              lastLi.append(document.createTextNode(" "));
+              appendInlineMarkdown(lastLi, cur.trim());
+            }
+            i++;
+          } else {
+            break;
+          }
+        }
+        continue;
+      }
+
+      // Paragraph (joins consecutive non-block lines with soft line breaks)
+      const pLines = [];
+      while (i < n && !isBlockStart(i)) {
+        pLines.push(lines[i]);
+        i++;
+      }
+      if (pLines.length) {
+        const p = document.createElement("p");
+        p.className = "md-p";
+        pLines.forEach((pl, idx) => {
+          if (idx > 0) p.append(document.createElement("br"));
+          appendInlineMarkdown(p, pl);
+        });
+        frag.append(p);
+      } else {
+        i++;
+      }
+    }
+    return frag;
+  }
+
+  function renderTurnMarkdown(turnState) {
+    if (!turnState?.bodyEl) {
+      return;
+    }
+    if (turnState.renderRaf) {
+      cancelAnimationFrame(turnState.renderRaf);
+      turnState.renderRaf = 0;
+    }
+    turnState.bodyEl.replaceChildren(renderMarkdownBlocks(turnState.responseText));
+  }
+
+  function scheduleTurnMarkdown(turnState) {
+    if (!turnState || turnState.renderRaf) {
+      return;
+    }
+    turnState.renderRaf = requestAnimationFrame(() => {
+      turnState.renderRaf = 0;
+      renderTurnMarkdown(turnState);
+      scrollFeedToBottom(false);
+    });
+  }
+
   function handleStreamEvent(data) {
     const turnState = turnsById.get(data?.requestId);
     if (!turnState) {
@@ -1012,8 +1513,7 @@
         turnState.bodyEl.textContent = "";
       }
       turnState.responseText += data.text;
-      turnState.bodyEl.textContent = turnState.responseText;
-      scrollFeedToBottom(false);
+      scheduleTurnMarkdown(turnState);
     } else if (data.type === "thought") {
       if (!turnState.hasChunk) {
         turnState.bodyEl.textContent = "Thinking...";
@@ -1027,6 +1527,8 @@
       if (!turnState.hasChunk) {
         turnState.bodyEl.classList.remove("is-pending");
         turnState.bodyEl.textContent = data.stopReason === "cancelled" ? "Stopped." : "(No response)";
+      } else {
+        renderTurnMarkdown(turnState);
       }
       turnState.actionsEl.hidden = !turnState.responseText;
       if (activeTurn === turnState) {
@@ -1061,6 +1563,8 @@
       turnState.bodyEl.classList.remove("is-pending");
       if (!turnState.hasChunk) {
         turnState.bodyEl.textContent = "Could not get a reply from Antigravity.";
+      } else {
+        renderTurnMarkdown(turnState);
       }
       turnState.noteEl.textContent = data.message || "Unknown error.";
       turnState.noteEl.classList.add("is-error");
@@ -1075,6 +1579,10 @@
   }
 
   function resetChat() {
+    if (activeTurn?.renderRaf) {
+      cancelAnimationFrame(activeTurn.renderRaf);
+      activeTurn.renderRaf = 0;
+    }
     if (activeTurn) {
       document.dispatchEvent(new CustomEvent("ZiaChat:Cancel"));
       activeTurn = null;

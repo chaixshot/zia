@@ -36744,6 +36744,21 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     const onGetSources = () => {
       pushContextToZiaChat(doc);
     };
+    const onOpenUrl = (event) => {
+      try {
+        const payload = event.detail ? JSON.parse(event.detail) : {};
+        const url = typeof payload?.url === "string" ? payload.url.trim() : "";
+        if (!/^(https?:\/\/|mailto:)/i.test(url)) {
+          return;
+        }
+        if (typeof openTrustedLinkIn === "function") {
+          openTrustedLinkIn(url, "tab");
+        } else {
+          const tab = gBrowser.addTrustedTab(url);
+          if (tab) gBrowser.selectedTab = tab;
+        }
+      } catch {}
+    };
 
     doc.addEventListener("ZiaChat:Ready", onReady);
     doc.addEventListener("ZiaChat:Title", onTitle);
@@ -36753,6 +36768,7 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     doc.addEventListener("ZiaChat:Auth", onAuth);
     doc.addEventListener("ZiaChat:NewSession", onNewSession);
     doc.addEventListener("ZiaChat:GetSources", onGetSources);
+    doc.addEventListener("ZiaChat:OpenUrl", onOpenUrl);
     doc.defaultView?.addEventListener(
       "unload",
       () => {
@@ -36764,6 +36780,7 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
         doc.removeEventListener("ZiaChat:Auth", onAuth);
         doc.removeEventListener("ZiaChat:NewSession", onNewSession);
         doc.removeEventListener("ZiaChat:GetSources", onGetSources);
+        doc.removeEventListener("ZiaChat:OpenUrl", onOpenUrl);
         teardownChatSession(doc, true);
         ZIA_CHAT_DOCS.delete(doc);
       },
