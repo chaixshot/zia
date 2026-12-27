@@ -13,16 +13,21 @@
 
   --nt-card-bg: #303036;
   --nt-card-bg-focus: #35353c;
-  --nt-card-border: rgba(255, 255, 255, 0.085);
-  --nt-card-border-hover: rgba(255, 255, 255, 0.12);
-  --nt-card-border-focus: rgba(255, 255, 255, 0.16);
+  --nt-card-border: rgba(255, 255, 255, 0.08);
+  --nt-card-border-hover: rgba(255, 255, 255, 0.105);
+  --nt-card-border-focus: rgba(255, 255, 255, 0.11);
 
-  --nt-text: rgba(255, 255, 255, 0.92);
+  --nt-text: rgba(255, 255, 255, 0.9);
   --nt-text-dim: rgba(255, 255, 255, 0.56);
-  --nt-text-faint: rgba(255, 255, 255, 0.44);
+  --nt-text-faint: rgba(255, 255, 255, 0.48);
 
   --nt-pill-border: rgba(255, 255, 255, 0.1);
-  --nt-pill-hover-bg: rgba(255, 255, 255, 0.08);
+  --nt-pill-hover-bg: rgba(255, 255, 255, 0.06);
+  --nt-pill-active-bg: rgba(255, 255, 255, 0.11);
+  --nt-pill-active-border: rgba(255, 255, 255, 0.28);
+  --nt-pill-active-text: rgba(255, 255, 255, 0.96);
+  --nt-row-hover: rgba(255, 255, 255, 0.065);
+  --nt-row-active: rgba(255, 255, 255, 0.115);
   --nt-send-bg: rgba(255, 255, 255, 0.09);
   --nt-send-ink: rgba(255, 255, 255, 0.46);
   --nt-send-ready-bg: rgba(255, 255, 255, 0.88);
@@ -46,11 +51,16 @@
   --nt-card-border-focus: rgba(20, 24, 34, 0.22);
 
   --nt-text: rgba(20, 22, 30, 0.9);
-  --nt-text-dim: rgba(20, 22, 30, 0.56);
-  --nt-text-faint: rgba(20, 22, 30, 0.42);
+  --nt-text-dim: rgba(20, 22, 30, 0.58);
+  --nt-text-faint: rgba(20, 22, 30, 0.44);
 
-  --nt-pill-border: rgba(20, 24, 34, 0.12);
-  --nt-pill-hover-bg: rgba(20, 24, 34, 0.06);
+  --nt-pill-border: rgba(20, 24, 34, 0.13);
+  --nt-pill-hover-bg: rgba(20, 24, 34, 0.05);
+  --nt-pill-active-bg: rgba(20, 24, 34, 0.09);
+  --nt-pill-active-border: rgba(20, 24, 34, 0.24);
+  --nt-pill-active-text: rgba(16, 18, 26, 0.95);
+  --nt-row-hover: rgba(20, 24, 34, 0.045);
+  --nt-row-active: rgba(20, 24, 34, 0.08);
   --nt-send-bg: rgba(20, 24, 34, 0.08);
   --nt-send-ink: rgba(20, 24, 34, 0.42);
   --nt-send-ready-bg: rgba(20, 24, 34, 0.88);
@@ -322,7 +332,7 @@ body {
   background: var(--nt-pill-hover-bg);
 }
 
-/* ---------- Bottom composer dock ---------- */
+/* ---------- Bottom composer dock (matches New Tab refined matte searchbox) ---------- */
 .composer-dock {
   flex: none;
   padding: 8px 14px 14px;
@@ -333,9 +343,22 @@ body {
   border-radius: 20px;
   background: var(--nt-card-bg);
   border: 1px solid var(--nt-card-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.045),
+    0 2px 10px rgba(0, 0, 0, 0.16);
   transition:
-    background-color 160ms var(--nt-ease),
-    border-color 160ms var(--nt-ease);
+    background-color 180ms var(--nt-ease),
+    border-color 180ms var(--nt-ease);
+}
+
+:root[data-theme="light"] .composer {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 4px 14px rgba(16, 20, 30, 0.05);
+}
+
+:root[data-theme="light"] .composer:has(.attachments:not([hidden])) {
+  background: #fbfcfd;
 }
 
 .composer:hover {
@@ -347,18 +370,24 @@ body {
   border-color: var(--nt-card-border-focus);
 }
 
-/* Border highlight sweep (shared with New Tab) */
+.composer.file-drag-over {
+  background: var(--nt-card-bg-focus);
+  border-style: dashed;
+  border-color: var(--nt-pill-active-border);
+}
+
+/* Border highlight sweep (1:1 match with New Tab searchbox) */
 .composer-sweep {
-  position: absolute;
-  inset: -14px;
-  width: calc(100% + 28px);
-  height: calc(100% + 28px);
-  pointer-events: none;
-  overflow: visible;
-  z-index: 4;
   display: none;
-  opacity: 0;
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  overflow: visible;
+  pointer-events: none;
   mix-blend-mode: screen;
+  z-index: 3;
+  opacity: 0;
 }
 
 :root[data-theme="light"] .composer-sweep {
@@ -375,16 +404,33 @@ body {
 }
 
 .composer-sweep .sweep-bloom-rect {
-  stroke: color-mix(in srgb, var(--nt-accent) 82%, #ffffff);
-  stroke-width: 5.5px;
-  opacity: 0.72;
+  stroke: color-mix(in srgb, var(--sweep-color, var(--nt-accent)) 78%, white);
+  stroke-width: 5.5;
   filter: url(#chat-sweep-bloom-blur);
+  opacity: 0.62;
 }
 
 .composer-sweep .sweep-rim-rect {
-  stroke: color-mix(in srgb, var(--nt-accent) 26%, #ffffff);
-  stroke-width: 1.25px;
-  opacity: 0.96;
+  stroke: color-mix(in srgb, var(--sweep-color, var(--nt-accent)) 36%, white);
+  stroke-width: 1.25;
+  opacity: 0.92;
+}
+
+:root[data-theme="light"] .composer-sweep .sweep-bloom-rect {
+  stroke: var(--sweep-color, var(--nt-accent));
+  stroke-width: 4.5;
+  opacity: 0.45;
+}
+
+:root[data-theme="light"] .composer-sweep .sweep-rim-rect {
+  stroke: color-mix(in srgb, var(--sweep-color, var(--nt-accent)) 70%, white);
+  opacity: 0.85;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer-sweep {
+    display: none !important;
+  }
 }
 
 .attachments {
@@ -392,7 +438,7 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px 2px;
+  padding: 12px 14px 0;
 }
 
 .attachments[hidden] {
@@ -402,34 +448,38 @@ body {
 .attachment-chip {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 3px 8px 3px 3px;
-  border-radius: 10px;
+  gap: 8px;
+  max-width: 100%;
+  padding: 4px 8px 4px 4px;
+  border-radius: 11px;
   border: 1px solid var(--nt-pill-border);
   background: var(--nt-pill-hover-bg);
   color: var(--nt-text);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .attachment-thumb {
-  width: 24px;
-  height: 24px;
+  flex: none;
+  width: 28px;
+  height: 28px;
   border-radius: 7px;
   object-fit: cover;
   display: block;
 }
 
 .attachment-name {
-  max-width: 140px;
+  max-width: 180px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  color: var(--nt-text);
 }
 
 .attachment-remove {
   appearance: none;
-  width: 16px;
-  height: 16px;
+  flex: none;
+  width: 18px;
+  height: 18px;
   padding: 0;
   border: 0;
   border-radius: 999px;
@@ -437,65 +487,136 @@ body {
   color: var(--nt-text-dim);
   display: grid;
   place-items: center;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1;
   cursor: pointer;
 }
 
 .attachment-remove:hover {
-  background: var(--nt-pill-hover-bg);
+  background: var(--nt-row-active);
   color: var(--nt-text);
 }
 
-.composer-row {
+.composer-main {
   display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  padding: 9px 10px 9px 16px;
+  align-items: flex-start;
   min-height: 46px;
+  padding: 15px 18px 8px;
+}
+
+.attachments:not([hidden]) + .composer-main {
+  padding-top: 10px;
 }
 
 .chat-input {
   flex: 1;
   min-width: 0;
-  max-height: 140px;
+  min-height: 23px;
+  max-height: 150px;
   margin: 0;
-  padding: 3px 0;
+  padding: 1px 0;
   border: 0;
   outline: 0;
   resize: none;
   background: transparent;
   color: var(--nt-text);
   font: inherit;
-  font-size: 13.5px;
-  line-height: 20px;
+  font-size: 15px;
+  font-weight: 450;
+  line-height: 21px;
+  letter-spacing: -0.008em;
   user-select: text;
+}
+
+.chat-input::selection {
+  background: rgba(var(--nt-accent-rgb), 0.28);
+  color: var(--nt-text);
 }
 
 .chat-input::placeholder {
   color: var(--nt-text-faint);
 }
 
-.composer-actions {
+.composer-bar {
   display: flex;
   align-items: center;
-  gap: 4px;
+  justify-content: space-between;
+  gap: 10px;
+  height: 48px;
+  padding: 6px 12px 12px 14px;
+}
+
+.composer-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.composer-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   flex: none;
+}
+
+/* Ghost outlined pill matching New Tab's "+ Add image" pill */
+.pill.add-context-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 29px;
+  padding: 0 11.5px;
+  border-radius: 999px;
+  border: 1px solid var(--nt-pill-border);
+  background: transparent;
+  color: var(--nt-text-dim);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 450;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 140ms var(--nt-ease),
+    border-color 140ms var(--nt-ease),
+    color 140ms var(--nt-ease);
+}
+
+.pill.add-context-btn:hover {
+  background: var(--nt-pill-hover-bg);
+  color: var(--nt-text);
+}
+
+.pill.add-context-btn[aria-expanded="true"] {
+  background: var(--nt-pill-active-bg);
+  border-color: var(--nt-pill-active-border);
+  color: var(--nt-pill-active-text);
+}
+
+.pill.add-context-btn svg {
+  width: 12.5px;
+  height: 12.5px;
+  opacity: 0.85;
 }
 
 .icon-btn {
   appearance: none;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   padding: 0;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 999px;
   background: transparent;
   color: var(--nt-text-dim);
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: background-color 140ms var(--nt-ease), color 140ms var(--nt-ease);
+  transition:
+    background-color 140ms var(--nt-ease),
+    border-color 140ms var(--nt-ease),
+    color 140ms var(--nt-ease),
+    transform 150ms var(--nt-spring);
 }
 
 .icon-btn:hover {
@@ -503,27 +624,40 @@ body {
   color: var(--nt-text);
 }
 
+.icon-btn:active {
+  transform: scale(0.94);
+}
+
 .icon-btn.vision-btn[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--nt-accent) 30%, transparent);
-  color: var(--nt-text);
+  background: var(--nt-pill-active-bg);
+  border-color: var(--nt-pill-active-border);
+  color: var(--nt-pill-active-text);
 }
 
 .send-btn {
   appearance: none;
-  width: 28px;
-  height: 28px;
+  flex: none;
+  height: 30px;
+  min-width: 30px;
   padding: 0;
   border: 0;
   border-radius: 999px;
   background: var(--nt-send-bg);
   color: var(--nt-send-ink);
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: default;
   transition:
-    background-color 150ms var(--nt-ease),
-    color 150ms var(--nt-ease),
-    transform 150ms var(--nt-spring);
+    background-color 180ms var(--nt-ease),
+    color 160ms var(--nt-ease),
+    filter 140ms var(--nt-ease),
+    transform 160ms var(--nt-spring);
+}
+
+.send-btn svg {
+  width: 15px;
+  height: 15px;
 }
 
 .send-btn:not(:disabled) {
@@ -532,8 +666,12 @@ body {
   cursor: pointer;
 }
 
+.send-btn:not(:disabled):hover {
+  filter: brightness(1.06);
+}
+
 .send-btn:not(:disabled):active {
-  transform: scale(0.93);
+  transform: scale(0.96);
 }
 
 .send-btn.is-streaming {
@@ -652,16 +790,16 @@ body {
   align-items: center;
   gap: 8px;
   max-width: 210px;
-  padding: 5px 24px 5px 6px;
+  padding: 4px 26px 4px 5px;
   border-radius: 11px;
   border: 1px solid var(--nt-pill-border);
-  background: color-mix(in srgb, var(--nt-card-bg) 78%, rgba(255, 255, 255, 0.06));
+  background: var(--nt-pill-hover-bg);
   color: var(--nt-text);
   user-select: none;
 }
 
 :root[data-theme="light"] .tab-chip {
-  background: rgba(255, 255, 255, 0.85);
+  background: rgba(20, 24, 34, 0.045);
 }
 
 .tab-chip-icon {
@@ -669,7 +807,7 @@ body {
   width: 26px;
   height: 26px;
   border-radius: 7px;
-  background: color-mix(in srgb, var(--nt-text) 10%, transparent);
+  background: color-mix(in srgb, var(--nt-text) 9%, transparent);
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -713,14 +851,14 @@ body {
   top: 4px;
   right: 4px;
   appearance: none;
-  width: 17px;
-  height: 17px;
+  width: 18px;
+  height: 18px;
   padding: 0;
   border: 0;
   border-radius: 999px;
   background: transparent;
   color: var(--nt-text-dim);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1;
   display: grid;
   place-items: center;
@@ -728,16 +866,16 @@ body {
 }
 
 .tab-chip-remove:hover {
-  background: var(--nt-pill-hover-bg);
+  background: var(--nt-row-active);
   color: var(--nt-text);
 }
 
 /* ---------- Dia-style + context picker popover ---------- */
 .context-picker {
   position: absolute;
-  right: 16px;
+  left: 14px;
   bottom: calc(100% + 4px);
-  width: min(calc(100% - 32px), 340px);
+  width: min(calc(100% - 28px), 340px);
   max-height: min(68vh, 430px);
   display: flex;
   flex-direction: column;
@@ -745,6 +883,7 @@ body {
   border: 1px solid var(--nt-card-border-focus);
   background: color-mix(in srgb, var(--nt-card-bg-focus) 94%, #121316);
   box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
     0 16px 40px rgba(0, 0, 0, 0.42),
     0 0 0 0.5px rgba(255, 255, 255, 0.06);
   backdrop-filter: blur(22px) saturate(1.3);

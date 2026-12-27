@@ -31,7 +31,6 @@
 
   const SVG_NS = "http://www.w3.org/2000/svg";
   const SWEEP_DURATION_MS = 560;
-  const SWEEP_PAD = 14;
 
   let sweepEnabled = true;
   let sweepPlayed = false;
@@ -140,23 +139,21 @@
     }
     const w = Math.round(composerEl.offsetWidth);
     const h = Math.round(composerEl.offsetHeight);
-    if (w < 60 || h < 30) {
+    if (w < 40 || h < 40) {
       return null;
     }
-    const r = Math.min(19.5, h / 2);
-    const pad = SWEEP_PAD;
-    const vbX = -pad;
-    const vbY = -pad;
-    const vbW = w + pad * 2;
-    const vbH = h + pad * 2;
-    composerSweep.setAttribute("viewBox", `${vbX} ${vbY} ${vbW} ${vbH}`);
+    if (sweepGeom && sweepGeom.w === w && sweepGeom.h === h) {
+      return sweepGeom;
+    }
+    const r = Math.min(19.5, (h - 1) / 2, (w - 1) / 2);
+    composerSweep.setAttribute("viewBox", `0 0 ${w} ${h}`);
     for (const maskId of ["chat-sweep-rim-mask", "chat-sweep-bloom-mask"]) {
       const mask = document.getElementById(maskId);
       if (mask) {
-        mask.setAttribute("x", String(vbX));
-        mask.setAttribute("y", String(vbY));
-        mask.setAttribute("width", String(vbW));
-        mask.setAttribute("height", String(vbH));
+        mask.setAttribute("x", "-40");
+        mask.setAttribute("y", "-40");
+        mask.setAttribute("width", String(w + 80));
+        mask.setAttribute("height", String(h + 80));
       }
     }
     for (const rect of [sweepBloomRect, sweepRimRect]) {
@@ -190,7 +187,7 @@
     const step = (now) => {
       const raw = Math.min(1, (now - t0) / SWEEP_DURATION_MS);
       const eased = raw < 0.5 ? 2 * raw * raw : 1 - Math.pow(-2 * raw + 2, 2) / 2;
-      const g = sweepGeom || geom;
+      const g = syncSweepGeom() || geom;
       const left = sampleHalfPerimeter(g.w, g.h, g.r, -1, eased);
       const right = sampleHalfPerimeter(g.w, g.h, g.r, 1, eased);
       setSpot(sweepRimL, left.x, left.y, left.angle);
@@ -199,7 +196,7 @@
       setSpot(sweepBloomR, right.x, right.y, right.angle);
       let alpha = 1;
       if (raw < 0.14) alpha = raw / 0.14;
-      else if (raw > 0.72) alpha = Math.max(0, (1 - raw) / 0.28);
+      else if (raw > 0.78) alpha = Math.max(0, (1 - raw) / 0.22);
       composerSweep.style.opacity = alpha.toFixed(3);
       if (raw < 1) {
         sweepRaf = requestAnimationFrame(step);
@@ -770,10 +767,10 @@
   /* ---------- Composer & messaging ---------- */
   function resizeInput() {
     inputEl.style.height = "auto";
-    inputEl.style.height = `${Math.min(140, Math.max(24, inputEl.scrollHeight))}px`;
+    inputEl.style.height = `${Math.min(150, Math.max(23, inputEl.scrollHeight))}px`;
   }
 
-  const sendArrowIcon = () => svgIcon(["M12 19V5", "m6 11 6-6 6 6"], 14);
+  const sendArrowIcon = () => svgIcon(["M12 19V5", "m6 11 6-6 6 6"], 15);
   const stopSquareIcon = () => {
     const svg = document.createElementNS(SVG_NS, "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
@@ -1195,12 +1192,25 @@
   });
   newChatBtn?.addEventListener("click", () => resetChat());
 
+  composerEl.addEventListener("click", (event) => {
+    if (event.target.closest("button, input, textarea, a")) {
+      return;
+    }
+    inputEl.focus();
+  });
   composerEl.addEventListener("dragover", (event) => {
     if (event.dataTransfer?.types?.includes("Files")) {
       event.preventDefault();
+      composerEl.classList.add("file-drag-over");
+    }
+  });
+  composerEl.addEventListener("dragleave", (event) => {
+    if (!composerEl.contains(event.relatedTarget)) {
+      composerEl.classList.remove("file-drag-over");
     }
   });
   composerEl.addEventListener("drop", (event) => {
+    composerEl.classList.remove("file-drag-over");
     const files = event.dataTransfer?.files;
     if (files?.length) {
       event.preventDefault();

@@ -77,12 +77,12 @@
               <feGaussianBlur stdDeviation="5.5"/>
             </filter>
             <mask id="chat-sweep-rim-mask" maskUnits="userSpaceOnUse">
-              <ellipse id="sweep-rim-l" cx="0" cy="0" rx="115" ry="26" fill="url(#chat-sweep-rim-grad)"/>
-              <ellipse id="sweep-rim-r" cx="0" cy="0" rx="115" ry="26" fill="url(#chat-sweep-rim-grad)"/>
+              <ellipse id="sweep-rim-l" cx="0" cy="0" rx="125" ry="30" fill="url(#chat-sweep-rim-grad)"/>
+              <ellipse id="sweep-rim-r" cx="0" cy="0" rx="125" ry="30" fill="url(#chat-sweep-rim-grad)"/>
             </mask>
             <mask id="chat-sweep-bloom-mask" maskUnits="userSpaceOnUse">
-              <ellipse id="sweep-bloom-l" cx="0" cy="0" rx="150" ry="32" fill="url(#chat-sweep-bloom-grad)"/>
-              <ellipse id="sweep-bloom-r" cx="0" cy="0" rx="150" ry="32" fill="url(#chat-sweep-bloom-grad)"/>
+              <ellipse id="sweep-bloom-l" cx="0" cy="0" rx="165" ry="36" fill="url(#chat-sweep-bloom-grad)"/>
+              <ellipse id="sweep-bloom-r" cx="0" cy="0" rx="165" ry="36" fill="url(#chat-sweep-bloom-grad)"/>
             </mask>
           </defs>
           <rect class="sweep-bloom-rect" id="sweep-bloom-rect" mask="url(#chat-sweep-bloom-mask)"/>
@@ -91,7 +91,7 @@
 
         <div class="attachments" id="attachments" hidden></div>
 
-        <div class="composer-row">
+        <div class="composer-main">
           <textarea
             id="chat-input"
             class="chat-input"
@@ -101,15 +101,21 @@
             autocomplete="off"
             spellcheck="true"
           ></textarea>
+        </div>
 
-          <div class="composer-actions">
+        <div class="composer-bar">
+          <div class="composer-left">
             <input type="file" id="chat-file-input" accept="image/*" hidden>
-            <button type="button" class="icon-btn" id="attach-btn" title="Add tabs or image" aria-label="Add tabs or image" aria-haspopup="dialog" aria-expanded="false">
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <button type="button" class="pill add-context-btn" id="attach-btn" title="Add tabs or images" aria-label="Add tabs or images" aria-haspopup="dialog" aria-expanded="false">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 5v14"/>
                 <path d="M5 12h14"/>
               </svg>
+              <span>Add context</span>
             </button>
+          </div>
+
+          <div class="composer-right">
             <button type="button" class="icon-btn vision-btn" id="vision-btn" aria-pressed="false" title="Include tab screenshot (UI preview)" aria-label="Include tab screenshot">
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12Z"/>
@@ -117,7 +123,7 @@
               </svg>
             </button>
             <button type="button" class="send-btn" id="send-btn" aria-label="Send message" disabled>
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 19V5"/>
                 <path d="m6 11 6-6 6 6"/>
               </svg>
