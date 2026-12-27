@@ -4,6 +4,13 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.206] — 2026-12-27
+
+### Added
+- **Dia-style `Webpage` tile, custom pinned websites, and `+` Customize view in the `Add` popover (`src/js/28z-chat-pane.js`, `src/css/28z-chat-pane.css`):**
+  - Added the **`Webpage`** (`https://`) tile to open a new webpage (or whatever URL/query is typed in the Add input) directly in a split pane beside the active tab.
+  - Added the **`+`** tile and **`⋯`** Customize view (up to 8 actions total, persisted in `zia-add-pins.json`) so users can pin any custom website URL, pin the active tab in one click, or pick from common quick-add sites (Gmail, Google Meet/Calendar/Docs/Sheets/Slides, YouTube, Notion, GitHub, Spotify) with crisp site favicons and monogram fallbacks.
+
 ## [2.122.205] — 2026-12-27
 
 ### Improved

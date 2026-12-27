@@ -39324,9 +39324,359 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     return { ok: true, mode: "inplace" };
   }
 
+  const ZIA_ADD_PINS_MAX = 6; // + Webpage + Chat = 8 actions total (matches Dia)
+  const ZIA_ADD_SUGGESTED_SITES = [
+    { name: "Gmail", subtitle: "Email", url: "https://mail.google.com/" },
+    { name: "Google Meet", subtitle: "Meeting", url: "https://meet.google.com/" },
+    { name: "Google Calendar", subtitle: "Event", url: "https://calendar.google.com/" },
+    { name: "Google Docs", subtitle: "Doc", url: "https://docs.google.com/" },
+    { name: "Google Sheets", subtitle: "Sheet", url: "https://docs.google.com/spreadsheets/" },
+    { name: "Google Slides", subtitle: "Slides", url: "https://docs.google.com/presentation/" },
+    { name: "YouTube", subtitle: "Video", url: "https://www.youtube.com/" },
+    { name: "Notion", subtitle: "Notes", url: "https://www.notion.so/" },
+    { name: "GitHub", subtitle: "Code", url: "https://github.com/" },
+    { name: "Spotify", subtitle: "Music", url: "https://open.spotify.com/" },
+  ];
+  let ziaAddPinsCache = null;
+  let ziaAddPinsLoadPromise = null;
+  let ziaAddPinsWriteChain = Promise.resolve();
+
+  function getZiaAddPinsPath() {
+    try {
+      return PathUtils.join(PathUtils.profileDir, "zia-add-pins.json");
+    } catch {
+      return "";
+    }
+  }
+
+  function normalizeAddPinUrl(raw) {
+    const s = typeof raw === "string" ? raw.trim() : "";
+    if (!s || /\s/.test(s)) {
+      return "";
+    }
+    const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `https://${s}`;
+    try {
+      const u = new URL(withScheme);
+      if (u.protocol !== "http:" && u.protocol !== "https:") {
+        return "";
+      }
+      if (!u.hostname || (!u.hostname.includes(".") && u.hostname !== "localhost")) {
+        return "";
+      }
+      return u.href;
+    } catch {
+      return "";
+    }
+  }
+
+  function defaultPinNameForUrl(urlStr) {
+    try {
+      const host = new URL(urlStr).hostname.replace(/^www\./i, "");
+      const base = host.split(".")[0] || host;
+      return base.charAt(0).toUpperCase() + base.slice(1);
+    } catch {
+      return "Site";
+    }
+  }
+
+  function sanitizeAddPin(raw) {
+    if (!raw || typeof raw !== "object") {
+      return null;
+    }
+    const url = normalizeAddPinUrl(raw.url);
+    if (!url) {
+      return null;
+    }
+    const name = (typeof raw.name === "string" && raw.name.trim()) || defaultPinNameForUrl(url);
+    const id =
+      (typeof raw.id === "string" && raw.id.trim().slice(0, 64)) ||
+      `pin-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    const subtitle = typeof raw.subtitle === "string" ? raw.subtitle.trim().slice(0, 40) : "";
+    return {
+      id,
+      name: name.slice(0, 40),
+      url: url.slice(0, 1000),
+      subtitle,
+    };
+  }
+
+  async function loadZiaAddPins() {
+    if (Array.isArray(ziaAddPinsCache)) {
+      return ziaAddPinsCache;
+    }
+    if (ziaAddPinsLoadPromise) {
+      return ziaAddPinsLoadPromise;
+    }
+    ziaAddPinsLoadPromise = (async () => {
+      const path = getZiaAddPinsPath();
+      let pins = [];
+      if (path) {
+        try {
+          if (await IOUtils.exists(path)) {
+            const data = await IOUtils.readJSON(path);
+            const list = Array.isArray(data?.pins) ? data.pins : Array.isArray(data) ? data : [];
+            const seen = new Set();
+            for (const item of list) {
+              const clean = sanitizeAddPin(item);
+              if (clean && !seen.has(clean.url.toLowerCase())) {
+                seen.add(clean.url.toLowerCase());
+                pins.push(clean);
+                if (pins.length >= ZIA_ADD_PINS_MAX) break;
+              }
+            }
+          }
+        } catch (err) {
+          noteError("add popover: load pins", err);
+        }
+      }
+      ziaAddPinsCache = pins;
+      ziaAddPinsLoadPromise = null;
+      return ziaAddPinsCache;
+    })();
+    return ziaAddPinsLoadPromise;
+  }
+
+  function persistZiaAddPins(pins) {
+    ziaAddPinsCache = pins.slice(0, ZIA_ADD_PINS_MAX);
+    const path = getZiaAddPinsPath();
+    if (!path) {
+      return Promise.resolve();
+    }
+    const snapshot = { version: 1, pins: ziaAddPinsCache };
+    ziaAddPinsWriteChain = ziaAddPinsWriteChain
+      .then(() => IOUtils.writeJSON(path, snapshot))
+      .catch((err) => noteError("add popover: save pins", err));
+    return ziaAddPinsWriteChain;
+  }
+
+  function pinMonogramColor(seed) {
+    let h = 2166136261;
+    for (let i = 0; i < seed.length; i++) {
+      h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+    }
+    const hue = Math.abs(h) % 360;
+    return `linear-gradient(145deg, hsl(${hue} 58% 54%), hsl(${(hue + 26) % 360} 52% 40%))`;
+  }
+
+  function makePinBadgeEl(url, name, size = "tile") {
+    const badge = document.createElementNS(XHTML_NS, "span");
+    badge.className = size === "row" ? "zia-add-row-icon" : "zia-add-pin-badge";
+
+    const makeMono = () => {
+      const m = document.createElementNS(XHTML_NS, "span");
+      m.className = "zia-add-pin-mono";
+      m.style.background = pinMonogramColor(url || name || "");
+      m.textContent = ((name || defaultPinNameForUrl(url) || "?").trim().charAt(0) || "?").toUpperCase();
+      return m;
+    };
+
+    const host = formatTabHost(url);
+    const remoteFavicon = host
+      ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`
+      : "";
+
+    const mountImg = (src, fallbackSrc = "") => {
+      const img = document.createElementNS(XHTML_NS, "img");
+      img.className = "zia-add-pin-favicon";
+      img.alt = "";
+      img.decoding = "async";
+      img.src = src;
+      img.addEventListener(
+        "load",
+        () => {
+          // Reject 16x16 generic globe responses if a real fallback is unavailable? Keep any valid icon!
+          if (!img.naturalWidth) {
+            if (fallbackSrc) {
+              mountImg(fallbackSrc, "");
+            } else {
+              badge.replaceChildren(makeMono());
+            }
+          }
+        },
+        { once: true }
+      );
+      img.addEventListener(
+        "error",
+        () => {
+          if (fallbackSrc) {
+            mountImg(fallbackSrc, "");
+          } else {
+            badge.replaceChildren(makeMono());
+          }
+        },
+        { once: true }
+      );
+      badge.replaceChildren(img);
+    };
+
+    // Start with colorful monogram immediately so there is never a blank/globe flash,
+    // then upgrade to Places cached favicon or crisp 64px site favicon.
+    badge.append(makeMono());
+    if (typeof newTabFaviconFor === "function") {
+      newTabFaviconFor(url)
+        .then((cached) => {
+          if (!badge.isConnected) return;
+          if (cached) {
+            mountImg(cached, remoteFavicon);
+          } else if (remoteFavicon) {
+            mountImg(remoteFavicon, "");
+          }
+        })
+        .catch(() => {
+          if (badge.isConnected && remoteFavicon) {
+            mountImg(remoteFavicon, "");
+          }
+        });
+    } else if (remoteFavicon) {
+      mountImg(remoteFavicon, "");
+    }
+    return badge;
+  }
+
+  async function resolveSplitWebpageUrl(rawTarget = "") {
+    const clean = typeof rawTarget === "string" ? rawTarget.trim() : "";
+    if (!clean) {
+      return typeof newTabDiaPageEnabled === "function" && newTabDiaPageEnabled()
+        ? ZIA_NEWTAB_URL
+        : window.BROWSER_NEW_TAB_URL || "about:newtab";
+    }
+    if (/^(about:[a-z0-9._-]+|chrome:\/\/|file:\/\/)/i.test(clean)) {
+      return clean;
+    }
+    const asUrl = normalizeAddPinUrl(clean);
+    if (asUrl) {
+      return asUrl;
+    }
+    try {
+      const search = await (typeof getNewTabSearchService === "function"
+        ? getNewTabSearchService()
+        : Promise.resolve(Services.search));
+      const engine = await search?.getDefault?.();
+      const sub = engine?.getSubmission?.(clean)?.uri?.spec;
+      if (sub) {
+        return sub;
+      }
+    } catch {}
+    return `https://www.google.com/search?q=${encodeURIComponent(clean)}`;
+  }
+
+  async function openZiaWebpageSplit(rawTarget = "") {
+    const currentTab = gBrowser.selectedTab;
+    const userContextId = Number(currentTab?.getAttribute("usercontextid")) || activeChatUserContextId();
+    const targetUrl = await resolveSplitWebpageUrl(rawTarget);
+    const isNewTabTarget = typeof isZiaNewTab === "function" && isZiaNewTab(targetUrl);
+    const tab = gBrowser.addTrustedTab(targetUrl, {
+      triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+      userContextId,
+      skipAnimation: true,
+    });
+    if (!tab) {
+      return null;
+    }
+    if (isNewTabTarget && tab.linkedBrowser) {
+      syncNewTabBrowserTransparency(tab.linkedBrowser, targetUrl);
+      if (typeof syncNewTabIcon === "function") {
+        syncNewTabIcon(tab.linkedBrowser);
+      }
+    }
+
+    const splitter = window.gZenViewSplitter;
+    const canSplitCurrent =
+      !!currentTab &&
+      currentTab !== tab &&
+      !currentTab.hidden &&
+      !currentTab.hasAttribute("zen-empty-tab") &&
+      !currentTab.hasAttribute("zen-essential") &&
+      !!splitter;
+
+    let didSplit = false;
+    let expandTree = null;
+    let expandTargets = null;
+    if (canSplitCurrent) {
+      try {
+        const viewData = splitter.currentView >= 0 ? splitter._data?.[splitter.currentView] : null;
+        if (viewData?.tabs?.includes(currentTab)) {
+          if (typeof splitter.addTabToSplit === "function") {
+            splitter.addTabToSplit(tab);
+            didSplit = true;
+          } else if (typeof splitter.splitTabs === "function") {
+            const groupTabs = [...viewData.tabs, tab];
+            splitter.splitTabs(groupTabs, "vsep", groupTabs.length - 1);
+            didSplit = true;
+          }
+          try {
+            const updatedView = splitter.currentView >= 0 ? splitter._data?.[splitter.currentView] : null;
+            const tree = updatedView?.layoutTree;
+            if (tree?.children?.length >= 2) {
+              expandTree = tree;
+              expandTargets = tree.children.map((c) => Number(c.sizeInParent) || 100 / tree.children.length);
+            }
+          } catch {}
+        } else if (typeof splitter.splitTabs === "function") {
+          splitter.splitTabs([currentTab, tab], "vsep", 1);
+          didSplit = true;
+          try {
+            const newView = splitter.currentView >= 0 ? splitter._data?.[splitter.currentView] : null;
+            const tree = newView?.layoutTree;
+            if (tree?.children?.length === 2) {
+              expandTree = tree;
+              expandTargets = [50, 50];
+            }
+          } catch {}
+        }
+      } catch (err) {
+        noteError("add popover: splitTabs webpage", err);
+      }
+    }
+
+    gBrowser.selectedTab = tab;
+    if (didSplit && typeof refreshPanes === "function") {
+      try {
+        refreshPanes();
+      } catch {}
+    } else if (didSplit && typeof scheduleRefreshPanes === "function") {
+      scheduleRefreshPanes();
+    }
+    if (didSplit && expandTree && expandTargets) {
+      animateChatSplitExpand(splitter, tab, expandTree, expandTargets);
+    }
+    return tab;
+  }
+
   let ziaAddPopover = null;
   let ziaAddPopoverInput = null;
   let ziaAddPopoverAnchor = null;
+  let ziaAddMainView = null;
+  let ziaAddCustomizeView = null;
+  let ziaAddGridEl = null;
+  let ziaAddCustomUrlInput = null;
+  let ziaAddCustomNameInput = null;
+  let ziaAddCustomErrEl = null;
+  let ziaAddCustomCurrentBtn = null;
+  let ziaAddCustomActiveList = null;
+  let ziaAddCustomSuggestedList = null;
+  let ziaAddCustomCountEl = null;
+
+  function setZiaAddPopoverView(viewName) {
+    if (!ziaAddPopover || !ziaAddMainView || !ziaAddCustomizeView) {
+      return;
+    }
+    const isCustom = viewName === "customize";
+    ziaAddPopover.setAttribute("data-view", isCustom ? "customize" : "main");
+    ziaAddMainView.hidden = isCustom;
+    ziaAddCustomizeView.hidden = !isCustom;
+    if (isCustom) {
+      if (ziaAddCustomErrEl) {
+        ziaAddCustomErrEl.hidden = true;
+        ziaAddCustomErrEl.textContent = "";
+      }
+      renderZiaAddCustomizeView();
+      requestAnimationFrame(() => ziaAddCustomUrlInput?.focus());
+    } else {
+      renderZiaAddGrid();
+      requestAnimationFrame(() => ziaAddPopoverInput?.focus());
+    }
+  }
 
   function closeZiaAddPopover() {
     if (!ziaAddPopover || ziaAddPopover.hidden) {
@@ -39334,9 +39684,340 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     }
     ziaAddPopover.hidden = true;
     ziaAddPopover.removeAttribute("open");
+    if (ziaAddMainView && ziaAddCustomizeView) {
+      ziaAddPopover.setAttribute("data-view", "main");
+      ziaAddMainView.hidden = false;
+      ziaAddCustomizeView.hidden = true;
+    }
     if (ziaAddPopoverAnchor) {
       ziaAddPopoverAnchor.setAttribute("aria-expanded", "false");
       ziaAddPopoverAnchor = null;
+    }
+  }
+
+  function makeWebpageStickerSvg() {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("class", "zia-webpage-sticker-svg");
+    svg.setAttribute("viewBox", "0 0 88 58");
+    svg.setAttribute("width", "74");
+    svg.setAttribute("height", "48");
+    svg.setAttribute("aria-hidden", "true");
+    const rect = document.createElementNS(SVG_NS, "rect");
+    rect.setAttribute("x", "5");
+    rect.setAttribute("y", "11");
+    rect.setAttribute("width", "78");
+    rect.setAttribute("height", "36");
+    rect.setAttribute("rx", "9");
+    rect.setAttribute("class", "zia-webpage-sticker-box");
+    const txt = document.createElementNS(SVG_NS, "text");
+    txt.setAttribute("x", "15");
+    txt.setAttribute("y", "33.5");
+    txt.setAttribute("class", "zia-webpage-sticker-label");
+    txt.textContent = "https://";
+    svg.append(rect, txt);
+    return svg;
+  }
+
+  function makeChatStickerSvg() {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("class", "zia-chat-sticker-svg");
+    svg.setAttribute("viewBox", "0 0 92 64");
+    svg.setAttribute("width", "74");
+    svg.setAttribute("height", "52");
+    svg.setAttribute("aria-hidden", "true");
+    const bubblePath = document.createElementNS(SVG_NS, "path");
+    bubblePath.setAttribute(
+      "d",
+      "M20 11 C40 8 60 9 74 13 C82 15.5 85 22 84 30 C83 38 78 44 68 46 L69 54 C69 55.8 67 56.6 65.6 55.4 L56 47.2 C42 48.2 28 47.4 17 44.5 C9.5 42.5 7 36.5 7.5 28 C8 19.5 11.5 12.2 20 11 Z"
+    );
+    bubblePath.setAttribute("class", "zia-chat-sticker-bubble");
+    const stickerText = document.createElementNS(SVG_NS, "text");
+    stickerText.setAttribute("x", "46");
+    stickerText.setAttribute("y", "33");
+    stickerText.setAttribute("text-anchor", "middle");
+    stickerText.setAttribute("transform", "rotate(3 46 31)");
+    stickerText.setAttribute("class", "zia-chat-sticker-label");
+    stickerText.textContent = "Ask Zia";
+    svg.append(bubblePath, stickerText);
+    return svg;
+  }
+
+  function makeSmallSvg(paths, size = 14, strokeWidth = 2) {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", String(size));
+    svg.setAttribute("height", String(size));
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", String(strokeWidth));
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    for (const d of paths) {
+      const p = document.createElementNS(SVG_NS, "path");
+      p.setAttribute("d", d);
+      svg.append(p);
+    }
+    return svg;
+  }
+
+  function makeGripIconSvg() {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 12 16");
+    svg.setAttribute("width", "10");
+    svg.setAttribute("height", "14");
+    svg.setAttribute("fill", "currentColor");
+    svg.setAttribute("aria-hidden", "true");
+    for (const cx of [3.5, 8.5]) {
+      for (const cy of [3.5, 8, 12.5]) {
+        const c = document.createElementNS(SVG_NS, "circle");
+        c.setAttribute("cx", String(cx));
+        c.setAttribute("cy", String(cy));
+        c.setAttribute("r", "1.15");
+        svg.append(c);
+      }
+    }
+    return svg;
+  }
+
+  function renderZiaAddGrid() {
+    if (!ziaAddGridEl) {
+      return;
+    }
+    const pins = Array.isArray(ziaAddPinsCache) ? ziaAddPinsCache : [];
+    ziaAddGridEl.replaceChildren();
+
+    // 1. Webpage tile (Dia-style "https://" pill sticker)
+    const webTile = document.createElementNS(XHTML_NS, "button");
+    webTile.id = "zia-add-webpage-tile";
+    webTile.type = "button";
+    webTile.className = "zia-add-tile";
+    webTile.title = "Open a webpage in split view";
+    const webArt = document.createElementNS(XHTML_NS, "div");
+    webArt.className = "zia-add-tile-art";
+    webArt.append(makeWebpageStickerSvg());
+    const webLabel = document.createElementNS(XHTML_NS, "span");
+    webLabel.className = "zia-add-tile-label";
+    webLabel.textContent = "Webpage";
+    webTile.append(webArt, webLabel);
+    webTile.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const text = (ziaAddPopoverInput?.value || "").trim();
+      if (ziaAddPopoverInput) ziaAddPopoverInput.value = "";
+      closeZiaAddPopover();
+      openZiaWebpageSplit(text);
+    });
+    ziaAddGridEl.append(webTile);
+
+    // 2. Chat tile (Dia-style "Ask Zia" speech-bubble sticker)
+    const chatTile = document.createElementNS(XHTML_NS, "button");
+    chatTile.id = "zia-add-chat-tile";
+    chatTile.type = "button";
+    chatTile.className = "zia-add-tile";
+    chatTile.title = "Open Zia Chat in split view";
+    const chatArt = document.createElementNS(XHTML_NS, "div");
+    chatArt.className = "zia-add-tile-art";
+    chatArt.append(makeChatStickerSvg());
+    const chatLabel = document.createElementNS(XHTML_NS, "span");
+    chatLabel.className = "zia-add-tile-label";
+    chatLabel.textContent = "Chat";
+    chatTile.append(chatArt, chatLabel);
+    chatTile.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const text = (ziaAddPopoverInput?.value || "").trim();
+      if (ziaAddPopoverInput) ziaAddPopoverInput.value = "";
+      closeZiaAddPopover();
+      openZiaChatSplit(text);
+    });
+    ziaAddGridEl.append(chatTile);
+
+    // 3. Pinned custom website tiles
+    for (const pin of pins) {
+      const tile = document.createElementNS(XHTML_NS, "button");
+      tile.type = "button";
+      tile.className = "zia-add-tile zia-add-tile-pin";
+      tile.dataset.pinId = pin.id;
+      tile.title = `${pin.name}\n${pin.url}`;
+      const art = document.createElementNS(XHTML_NS, "div");
+      art.className = "zia-add-tile-art";
+      art.append(makePinBadgeEl(pin.url, pin.name, "tile"));
+      const lbl = document.createElementNS(XHTML_NS, "span");
+      lbl.className = "zia-add-tile-label";
+      lbl.textContent = pin.name;
+      tile.append(art, lbl);
+      tile.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (ziaAddPopoverInput) ziaAddPopoverInput.value = "";
+        closeZiaAddPopover();
+        openZiaWebpageSplit(pin.url);
+      });
+      ziaAddGridEl.append(tile);
+    }
+
+    // 4. "+" tile to pin custom websites (matches Dia's + tile)
+    if (pins.length < ZIA_ADD_PINS_MAX) {
+      const plusTile = document.createElementNS(XHTML_NS, "button");
+      plusTile.id = "zia-add-plus-tile";
+      plusTile.type = "button";
+      plusTile.className = "zia-add-tile zia-add-tile-plus";
+      plusTile.setAttribute("aria-label", "Pin a custom website");
+      plusTile.title = "Pin a custom website";
+      plusTile.append(makeSmallSvg(["M12 5v14", "M5 12h14"], 22, 1.9));
+      plusTile.addEventListener("click", (event) => {
+        event.stopPropagation();
+        setZiaAddPopoverView("customize");
+      });
+      ziaAddGridEl.append(plusTile);
+    }
+  }
+
+  function addZiaCustomPin(rawUrl, rawName = "", subtitle = "") {
+    const pins = Array.isArray(ziaAddPinsCache) ? ziaAddPinsCache.slice() : [];
+    if (pins.length >= ZIA_ADD_PINS_MAX) {
+      return { ok: false, error: `You can pin up to ${ZIA_ADD_PINS_MAX} custom sites (8 actions total).` };
+    }
+    const clean = sanitizeAddPin({ url: rawUrl, name: rawName, subtitle });
+    if (!clean) {
+      return { ok: false, error: "Enter a valid website address (e.g. youtube.com)." };
+    }
+    if (pins.some((p) => p.url.toLowerCase() === clean.url.toLowerCase())) {
+      return { ok: false, error: "That website is already pinned." };
+    }
+    pins.push(clean);
+    persistZiaAddPins(pins);
+    renderZiaAddCustomizeView();
+    renderZiaAddGrid();
+    return { ok: true, pin: clean };
+  }
+
+  function removeZiaCustomPin(pinId) {
+    const pins = (Array.isArray(ziaAddPinsCache) ? ziaAddPinsCache : []).filter((p) => p.id !== pinId);
+    persistZiaAddPins(pins);
+    renderZiaAddCustomizeView();
+    renderZiaAddGrid();
+  }
+
+  function renderZiaAddCustomizeView() {
+    if (!ziaAddCustomActiveList || !ziaAddCustomSuggestedList) {
+      return;
+    }
+    const pins = Array.isArray(ziaAddPinsCache) ? ziaAddPinsCache : [];
+    const totalActions = 2 + pins.length;
+    const atLimit = pins.length >= ZIA_ADD_PINS_MAX;
+
+    if (ziaAddCustomCountEl) {
+      ziaAddCustomCountEl.textContent = `Choose up to 8 actions (${totalActions}/8)`;
+    }
+
+    // Optional 1-click "Pin current tab" button when active tab is a normal webpage
+    if (ziaAddCustomCurrentBtn) {
+      const curTab = gBrowser?.selectedTab;
+      const curUrl = curTab?.linkedBrowser?.currentURI?.spec || "";
+      const isHttp = /^https?:\/\//i.test(curUrl);
+      const alreadyPinned = isHttp && pins.some((p) => p.url.toLowerCase() === curUrl.toLowerCase());
+      if (isHttp && !alreadyPinned && !atLimit) {
+        const curName = ((curTab?.label || "").split(/\s+[|\u2013\u2014\u00b7-]\s+/)[0] || defaultPinNameForUrl(curUrl)).trim().slice(0, 26);
+        ziaAddCustomCurrentBtn.hidden = false;
+        ziaAddCustomCurrentBtn.dataset.url = curUrl;
+        ziaAddCustomCurrentBtn.dataset.name = curName;
+        ziaAddCustomCurrentBtn.textContent = `+ Pin "${curName}"`;
+      } else {
+        ziaAddCustomCurrentBtn.hidden = true;
+      }
+    }
+
+    // Active actions (built-ins + custom pins)
+    ziaAddCustomActiveList.replaceChildren();
+    const makeBuiltinRow = (label, kind) => {
+      const row = document.createElementNS(XHTML_NS, "div");
+      row.className = "zia-add-custom-row is-builtin";
+      const grip = document.createElementNS(XHTML_NS, "span");
+      grip.className = "zia-add-row-grip";
+      grip.append(makeGripIconSvg());
+      const iconBox = document.createElementNS(XHTML_NS, "span");
+      iconBox.className = "zia-add-row-icon is-builtin";
+      if (kind === "webpage") {
+        iconBox.append(makeSmallSvg(["M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z", "M2 12h20", "M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"], 14, 1.8));
+      } else {
+        iconBox.append(makeSmallSvg(["M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"], 14, 1.8));
+      }
+      const text = document.createElementNS(XHTML_NS, "span");
+      text.className = "zia-add-row-title";
+      text.textContent = label;
+      row.append(grip, iconBox, text);
+      return row;
+    };
+    ziaAddCustomActiveList.append(makeBuiltinRow("Webpage", "webpage"), makeBuiltinRow("Chat", "chat"));
+
+    for (const pin of pins) {
+      const row = document.createElementNS(XHTML_NS, "div");
+      row.className = "zia-add-custom-row";
+      const grip = document.createElementNS(XHTML_NS, "span");
+      grip.className = "zia-add-row-grip";
+      grip.append(makeGripIconSvg());
+      const iconBox = makePinBadgeEl(pin.url, pin.name, "row");
+      const textWrap = document.createElementNS(XHTML_NS, "span");
+      textWrap.className = "zia-add-row-text";
+      const title = document.createElementNS(XHTML_NS, "span");
+      title.className = "zia-add-row-title";
+      title.textContent = pin.name;
+      const sub = document.createElementNS(XHTML_NS, "span");
+      sub.className = "zia-add-row-sub";
+      sub.textContent = ` · ${pin.subtitle || formatTabHost(pin.url)}`;
+      textWrap.append(title, sub);
+      const rmBtn = document.createElementNS(XHTML_NS, "button");
+      rmBtn.type = "button";
+      rmBtn.className = "zia-add-row-action";
+      rmBtn.title = `Remove ${pin.name}`;
+      rmBtn.setAttribute("aria-label", `Remove ${pin.name}`);
+      rmBtn.append(makeSmallSvg(["M18 6 6 18", "m6 6 12 12"], 13, 2));
+      rmBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        removeZiaCustomPin(pin.id);
+      });
+      row.append(grip, iconBox, textWrap, rmBtn);
+      ziaAddCustomActiveList.append(row);
+    }
+
+    // "Not shown" quick-add catalog (matches Dia's Customize view)
+    ziaAddCustomSuggestedList.replaceChildren();
+    const pinnedUrls = new Set(pins.map((p) => p.url.toLowerCase()));
+    for (const site of ZIA_ADD_SUGGESTED_SITES) {
+      if (pinnedUrls.has(site.url.toLowerCase())) {
+        continue;
+      }
+      const row = document.createElementNS(XHTML_NS, "div");
+      row.className = "zia-add-custom-row is-suggested";
+      const grip = document.createElementNS(XHTML_NS, "span");
+      grip.className = "zia-add-row-grip";
+      grip.append(makeGripIconSvg());
+      const iconBox = makePinBadgeEl(site.url, site.name, "row");
+      const textWrap = document.createElementNS(XHTML_NS, "span");
+      textWrap.className = "zia-add-row-text";
+      const title = document.createElementNS(XHTML_NS, "span");
+      title.className = "zia-add-row-title";
+      title.textContent = site.name;
+      const sub = document.createElementNS(XHTML_NS, "span");
+      sub.className = "zia-add-row-sub";
+      sub.textContent = ` · ${site.subtitle}`;
+      textWrap.append(title, sub);
+      const addBtn = document.createElementNS(XHTML_NS, "button");
+      addBtn.type = "button";
+      addBtn.className = "zia-add-row-action";
+      addBtn.disabled = atLimit;
+      addBtn.title = atLimit ? "Maximum of 8 actions reached" : `Pin ${site.name}`;
+      addBtn.setAttribute("aria-label", `Pin ${site.name}`);
+      addBtn.append(makeSmallSvg(["M12 5v14", "M5 12h14"], 14, 2));
+      addBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        const res = addZiaCustomPin(site.url, site.name, site.subtitle);
+        if (!res.ok && ziaAddCustomErrEl) {
+          ziaAddCustomErrEl.textContent = res.error;
+          ziaAddCustomErrEl.hidden = false;
+        }
+      });
+      row.append(grip, iconBox, textWrap, addBtn);
+      ziaAddCustomSuggestedList.append(row);
     }
   }
 
@@ -39349,10 +40030,15 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     pop.className = "zia-add-popover";
     pop.setAttribute("role", "dialog");
     pop.setAttribute("aria-label", "Add pane");
+    pop.setAttribute("data-view", "main");
     pop.hidden = true;
 
     const arrow = document.createElementNS(XHTML_NS, "div");
     arrow.className = "zia-add-popover-arrow";
+
+    // ---------- Main view ----------
+    const mainView = document.createElementNS(XHTML_NS, "div");
+    mainView.className = "zia-add-view-main";
 
     const inputWrap = document.createElementNS(XHTML_NS, "div");
     inputWrap.className = "zia-add-popover-input-wrap";
@@ -39361,7 +40047,7 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     input.id = "zia-add-popover-input";
     input.className = "zia-add-popover-input";
     input.type = "text";
-    input.placeholder = "What do you want to know?";
+    input.placeholder = "What do you want to do, find, or know?";
     input.setAttribute("autocomplete", "off");
     input.setAttribute("spellcheck", "false");
     input.addEventListener("keydown", (event) => {
@@ -39386,21 +40072,7 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     inputSend.className = "zia-add-popover-send";
     inputSend.setAttribute("title", "Start Chat");
     inputSend.setAttribute("aria-label", "Start Chat");
-    const plusSvg = document.createElementNS(SVG_NS, "svg");
-    plusSvg.setAttribute("viewBox", "0 0 24 24");
-    plusSvg.setAttribute("width", "14");
-    plusSvg.setAttribute("height", "14");
-    plusSvg.setAttribute("fill", "none");
-    plusSvg.setAttribute("stroke", "currentColor");
-    plusSvg.setAttribute("stroke-width", "2");
-    plusSvg.setAttribute("stroke-linecap", "round");
-    plusSvg.setAttribute("stroke-linejoin", "round");
-    for (const d of ["M12 19V5", "m6 11 6-6 6 6"]) {
-      const p = document.createElementNS(SVG_NS, "path");
-      p.setAttribute("d", d);
-      plusSvg.append(p);
-    }
-    inputSend.append(plusSvg);
+    inputSend.append(makeSmallSvg(["M12 19V5", "m6 11 6-6 6 6"], 14, 2));
     inputSend.addEventListener("click", (event) => {
       event.stopPropagation();
       const text = input.value.trim();
@@ -39410,59 +40082,172 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     });
     inputWrap.append(input, inputSend);
 
+    const gridBar = document.createElementNS(XHTML_NS, "div");
+    gridBar.className = "zia-add-grid-bar";
+    const moreBtn = document.createElementNS(XHTML_NS, "button");
+    moreBtn.id = "zia-add-customize-btn";
+    moreBtn.type = "button";
+    moreBtn.className = "zia-add-more-btn";
+    moreBtn.title = "Customize pinned actions";
+    moreBtn.setAttribute("aria-label", "Customize pinned actions");
+    moreBtn.textContent = "\u2026";
+    moreBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      setZiaAddPopoverView("customize");
+    });
+    gridBar.append(moreBtn);
+
     const grid = document.createElementNS(XHTML_NS, "div");
     grid.className = "zia-add-popover-grid";
 
-    // Chat option tile (Dia-style "Ask Zia" speech-bubble sticker)
-    const chatTile = document.createElementNS(XHTML_NS, "button");
-    chatTile.id = "zia-add-chat-tile";
-    chatTile.type = "button";
-    chatTile.className = "zia-add-tile";
+    mainView.append(inputWrap, gridBar, grid);
 
-    const stickerWrap = document.createElementNS(XHTML_NS, "div");
-    stickerWrap.className = "zia-add-tile-art";
-    const stickerSvg = document.createElementNS(SVG_NS, "svg");
-    stickerSvg.setAttribute("class", "zia-chat-sticker-svg");
-    stickerSvg.setAttribute("viewBox", "0 0 92 64");
-    stickerSvg.setAttribute("width", "74");
-    stickerSvg.setAttribute("height", "52");
-    stickerSvg.setAttribute("aria-hidden", "true");
-    const bubblePath = document.createElementNS(SVG_NS, "path");
-    bubblePath.setAttribute(
-      "d",
-      "M20 11 C40 8 60 9 74 13 C82 15.5 85 22 84 30 C83 38 78 44 68 46 L69 54 C69 55.8 67 56.6 65.6 55.4 L56 47.2 C42 48.2 28 47.4 17 44.5 C9.5 42.5 7 36.5 7.5 28 C8 19.5 11.5 12.2 20 11 Z"
-    );
-    bubblePath.setAttribute("class", "zia-chat-sticker-bubble");
-    const stickerText = document.createElementNS(SVG_NS, "text");
-    stickerText.setAttribute("x", "46");
-    stickerText.setAttribute("y", "33");
-    stickerText.setAttribute("text-anchor", "middle");
-    stickerText.setAttribute("transform", "rotate(3 46 31)");
-    stickerText.setAttribute("class", "zia-chat-sticker-label");
-    stickerText.textContent = "Ask Zia";
-    stickerSvg.append(bubblePath, stickerText);
-    stickerWrap.append(stickerSvg);
+    // ---------- Customize view (matches Dia Image 3) ----------
+    const customView = document.createElementNS(XHTML_NS, "div");
+    customView.className = "zia-add-view-customize";
+    customView.hidden = true;
 
-    const tileLabel = document.createElementNS(XHTML_NS, "span");
-    tileLabel.className = "zia-add-tile-label";
-    tileLabel.textContent = "Chat";
+    const customHead = document.createElementNS(XHTML_NS, "div");
+    customHead.className = "zia-add-custom-head";
+    const customTitle = document.createElementNS(XHTML_NS, "span");
+    customTitle.className = "zia-add-custom-title";
+    customTitle.textContent = "Customize";
 
-    chatTile.append(stickerWrap, tileLabel);
-    chatTile.addEventListener("click", (event) => {
+    const customHeadActions = document.createElementNS(XHTML_NS, "div");
+    customHeadActions.className = "zia-add-custom-head-actions";
+    const resetBtn = document.createElementNS(XHTML_NS, "button");
+    resetBtn.id = "zia-add-custom-reset";
+    resetBtn.type = "button";
+    resetBtn.className = "zia-add-custom-reset";
+    resetBtn.textContent = "Reset";
+    resetBtn.addEventListener("click", (event) => {
       event.stopPropagation();
-      const text = input.value.trim();
-      input.value = "";
-      closeZiaAddPopover();
-      openZiaChatSplit(text);
+      persistZiaAddPins([]);
+      renderZiaAddCustomizeView();
+      renderZiaAddGrid();
+    });
+    const doneBtn = document.createElementNS(XHTML_NS, "button");
+    doneBtn.id = "zia-add-custom-done";
+    doneBtn.type = "button";
+    doneBtn.className = "zia-add-custom-done";
+    doneBtn.textContent = "Done";
+    doneBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      setZiaAddPopoverView("main");
+    });
+    customHeadActions.append(resetBtn, doneBtn);
+    customHead.append(customTitle, customHeadActions);
+
+    const customCount = document.createElementNS(XHTML_NS, "div");
+    customCount.className = "zia-add-custom-sub";
+    customCount.textContent = "Choose up to 8 actions";
+
+    const customForm = document.createElementNS(XHTML_NS, "form");
+    customForm.className = "zia-add-custom-form";
+    const urlInput = document.createElementNS(XHTML_NS, "input");
+    urlInput.id = "zia-add-custom-url";
+    urlInput.className = "zia-add-custom-input";
+    urlInput.type = "text";
+    urlInput.placeholder = "Website URL (e.g. notion.so)";
+    urlInput.setAttribute("autocomplete", "off");
+    urlInput.setAttribute("spellcheck", "false");
+
+    const nameInput = document.createElementNS(XHTML_NS, "input");
+    nameInput.id = "zia-add-custom-name";
+    nameInput.className = "zia-add-custom-input is-name";
+    nameInput.type = "text";
+    nameInput.placeholder = "Name (optional)";
+    nameInput.setAttribute("autocomplete", "off");
+    nameInput.setAttribute("spellcheck", "false");
+
+    const addSiteBtn = document.createElementNS(XHTML_NS, "button");
+    addSiteBtn.id = "zia-add-custom-submit";
+    addSiteBtn.type = "submit";
+    addSiteBtn.className = "zia-add-custom-add-btn";
+    addSiteBtn.textContent = "Pin";
+
+    customForm.append(urlInput, nameInput, addSiteBtn);
+    customForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const res = addZiaCustomPin(urlInput.value, nameInput.value);
+      if (!res.ok) {
+        customErr.textContent = res.error;
+        customErr.hidden = false;
+        urlInput.focus();
+        return;
+      }
+      customErr.hidden = true;
+      customErr.textContent = "";
+      urlInput.value = "";
+      nameInput.value = "";
+      urlInput.focus();
+    });
+    for (const field of [urlInput, nameInput]) {
+      field.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          setZiaAddPopoverView("main");
+        }
+      });
+    }
+
+    const customErr = document.createElementNS(XHTML_NS, "div");
+    customErr.className = "zia-add-custom-err";
+    customErr.hidden = true;
+
+    const pinCurrentBtn = document.createElementNS(XHTML_NS, "button");
+    pinCurrentBtn.id = "zia-add-pin-current";
+    pinCurrentBtn.type = "button";
+    pinCurrentBtn.className = "zia-add-pin-current-btn";
+    pinCurrentBtn.hidden = true;
+    pinCurrentBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const res = addZiaCustomPin(pinCurrentBtn.dataset.url || "", pinCurrentBtn.dataset.name || "");
+      if (!res.ok) {
+        customErr.textContent = res.error;
+        customErr.hidden = false;
+      } else {
+        customErr.hidden = true;
+      }
     });
 
-    grid.append(chatTile);
-    pop.append(arrow, inputWrap, grid);
+    const customScroll = document.createElementNS(XHTML_NS, "div");
+    customScroll.className = "zia-add-custom-scroll";
+
+    const activeList = document.createElementNS(XHTML_NS, "div");
+    activeList.className = "zia-add-custom-list";
+
+    const divider = document.createElementNS(XHTML_NS, "div");
+    divider.className = "zia-add-custom-divider";
+    const divLabel = document.createElementNS(XHTML_NS, "span");
+    divLabel.textContent = "Not shown";
+    divider.append(divLabel);
+
+    const suggestedList = document.createElementNS(XHTML_NS, "div");
+    suggestedList.className = "zia-add-custom-list";
+
+    customScroll.append(activeList, divider, suggestedList);
+    customView.append(customHead, customCount, customForm, customErr, pinCurrentBtn, customScroll);
+
+    pop.append(arrow, mainView, customView);
     pop.addEventListener("mousedown", (event) => event.stopPropagation());
 
     document.documentElement.append(pop);
     ziaAddPopover = pop;
     ziaAddPopoverInput = input;
+    ziaAddMainView = mainView;
+    ziaAddCustomizeView = customView;
+    ziaAddGridEl = grid;
+    ziaAddCustomUrlInput = urlInput;
+    ziaAddCustomNameInput = nameInput;
+    ziaAddCustomErrEl = customErr;
+    ziaAddCustomCurrentBtn = pinCurrentBtn;
+    ziaAddCustomActiveList = activeList;
+    ziaAddCustomSuggestedList = suggestedList;
+    ziaAddCustomCountEl = customCount;
+    renderZiaAddGrid();
     return pop;
   }
 
@@ -39474,13 +40259,22 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     }
     syncZiaAddButtonAccent();
     ensureChatPreload();
+    setZiaAddPopoverView("main");
+    loadZiaAddPins().then(() => {
+      if (ziaAddPopover && !ziaAddPopover.hidden) {
+        renderZiaAddGrid();
+        if (ziaAddPopover.getAttribute("data-view") === "customize") {
+          renderZiaAddCustomizeView();
+        }
+      }
+    });
     pop.hidden = false;
     pop.setAttribute("open", "true");
     ziaAddPopoverAnchor = anchorBtn;
     anchorBtn?.setAttribute("aria-expanded", "true");
 
     const rect = anchorBtn.getBoundingClientRect();
-    const popW = pop.offsetWidth || 340;
+    const popW = pop.offsetWidth || 376;
     const margin = 12;
     const anchorCenterX = rect.left + rect.width / 2;
     const left = Math.max(margin, Math.min(window.innerWidth - popW - margin, rect.right - popW + 6));
@@ -39533,7 +40327,7 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
       btn.id = "zia-add-pane-btn";
       btn.type = "button";
       btn.className = "zia-add-pane-btn";
-      btn.setAttribute("title", "Add pane (Chat)");
+      btn.setAttribute("title", "Add pane (Webpage, Chat, pinned sites)");
       btn.setAttribute("aria-label", "Add pane");
       btn.setAttribute("aria-haspopup", "dialog");
       btn.setAttribute("aria-expanded", "false");
