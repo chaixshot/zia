@@ -1,12 +1,208 @@
   /* ---------- Dia-style top-bar Add button, popover & split-tab Chat pane ---------- */
   const ZIA_CHAT_URL = "chrome://sine/content/zia/chat/index.html";
   const ZIA_AGY_MODULE_URL = "chrome://sine/content/zia/actors/ZiaAgyClient.sys.mjs";
+  const ZIA_CHAT_HISTORY_MAX_THREADS = 100;
+  const ZIA_CHAT_HISTORY_MAX_TURNS = 80;
   const ZIA_CHAT_DOCS = new Set();
   const ZIA_CHAT_PENDING_PROMPTS = new WeakMap();
   const ZIA_CHAT_SESSIONS = new WeakMap(); // doc -> { sessionId, activeRequestId, unsubscribe }
   const ZIA_CHAT_TAB_KEYS = new WeakMap();
   let ziaChatNextTabKey = 1;
   let cachedAgyClient = undefined;
+  let ziaChatHistoryCache = null;
+  let ziaChatHistoryLoadPromise = null;
+  let ziaChatHistoryWriteChain = Promise.resolve();
+
+  function getChatHistoryPath() {
+    try {
+      return PathUtils.join(PathUtils.profileDir, "zia-chat-history.json");
+    } catch {
+      return "";
+    }
+  }
+
+  function sanitizeHistoryThread(raw) {
+    if (!raw || typeof raw !== "object") {
+      return null;
+    }
+    const id = typeof raw.id === "string" && raw.id.trim() ? raw.id.trim().slice(0, 80) : "";
+    if (!id) {
+      return null;
+    }
+    const rawTurns = Array.isArray(raw.turns) ? raw.turns.slice(-ZIA_CHAT_HISTORY_MAX_TURNS) : [];
+    const turns = [];
+    for (const t of rawTurns) {
+      if (!t || typeof t !== "object") continue;
+      const promptText = typeof t.promptText === "string" ? t.promptText.slice(0, 32000) : "";
+      const responseText = typeof t.responseText === "string" ? t.responseText.slice(0, 120000) : "";
+      const note = typeof t.note === "string" ? t.note.slice(0, 1000) : "";
+      const tabs = Array.isArray(t.tabs)
+        ? t.tabs
+            .slice(0, 12)
+            .filter((x) => x && typeof x === "object")
+            .map((x) => ({
+              title: String(x.title || "").slice(0, 200),
+              url: String(x.url || "").slice(0, 1000),
+              host: String(x.host || "").slice(0, 200),
+            }))
+        : [];
+      const images = Array.isArray(t.images)
+        ? t.images
+            .slice(0, 8)
+            .filter((x) => x && typeof x === "object")
+            .map((x) => ({
+              name: String(x.name || "image").slice(0, 140),
+              mimeType: String(x.mimeType || "").slice(0, 60),
+            }))
+        : [];
+      if (!promptText && !responseText && !images.length) continue;
+      turns.push({
+        promptText,
+        responseText,
+        note,
+        isError: !!t.isError,
+        tabs,
+        images,
+        ts: Number(t.ts) || Date.now(),
+      });
+    }
+    if (!turns.length) {
+      return null;
+    }
+    const now = Date.now();
+    const title =
+      (typeof raw.title === "string" && raw.title.trim()) ||
+      turns[0].promptText.trim() ||
+      "Image chat";
+    return {
+      id,
+      title: title.slice(0, 80),
+      createdAt: Number(raw.createdAt) || turns[0].ts || now,
+      updatedAt: Number(raw.updatedAt) || turns[turns.length - 1].ts || now,
+      turns,
+    };
+  }
+
+  async function loadChatHistory() {
+    if (Array.isArray(ziaChatHistoryCache)) {
+      return ziaChatHistoryCache;
+    }
+    if (ziaChatHistoryLoadPromise) {
+      return ziaChatHistoryLoadPromise;
+    }
+    ziaChatHistoryLoadPromise = (async () => {
+      const path = getChatHistoryPath();
+      let threads = [];
+      if (path) {
+        try {
+          if (await IOUtils.exists(path)) {
+            const data = await IOUtils.readJSON(path);
+            const rawList = Array.isArray(data?.threads) ? data.threads : Array.isArray(data) ? data : [];
+            threads = rawList.map(sanitizeHistoryThread).filter(Boolean);
+            threads.sort((a, b) => b.updatedAt - a.updatedAt);
+            threads = threads.slice(0, ZIA_CHAT_HISTORY_MAX_THREADS);
+          }
+        } catch (err) {
+          noteError("chat pane: load history", err);
+        }
+      }
+      ziaChatHistoryCache = threads;
+      ziaChatHistoryLoadPromise = null;
+      return ziaChatHistoryCache;
+    })();
+    return ziaChatHistoryLoadPromise;
+  }
+
+  function persistChatHistory(threads) {
+    const path = getChatHistoryPath();
+    if (!path) {
+      return Promise.resolve();
+    }
+    const snapshot = { version: 1, threads };
+    ziaChatHistoryWriteChain = ziaChatHistoryWriteChain
+      .then(() => IOUtils.writeJSON(path, snapshot))
+      .catch((err) => noteError("chat pane: save history", err));
+    return ziaChatHistoryWriteChain;
+  }
+
+  function broadcastHistoryToZiaChats(threads) {
+    for (const openDoc of [...ZIA_CHAT_DOCS]) {
+      if (!openDoc?.defaultView || openDoc.defaultView.closed) {
+        ZIA_CHAT_DOCS.delete(openDoc);
+        continue;
+      }
+      dispatchChatEvent(openDoc, "ZiaChat:History", { threads });
+    }
+  }
+
+  async function pushHistoryToZiaChat(doc) {
+    const threads = await loadChatHistory();
+    dispatchChatEvent(doc, "ZiaChat:History", { threads });
+  }
+
+  async function saveChatHistoryThread(rawThread) {
+    const clean = sanitizeHistoryThread(rawThread);
+    if (!clean) {
+      return;
+    }
+    const threads = (await loadChatHistory()).filter((t) => t.id !== clean.id);
+    threads.unshift(clean);
+    threads.sort((a, b) => b.updatedAt - a.updatedAt);
+    ziaChatHistoryCache = threads.slice(0, ZIA_CHAT_HISTORY_MAX_THREADS);
+    broadcastHistoryToZiaChats(ziaChatHistoryCache);
+    await persistChatHistory(ziaChatHistoryCache);
+  }
+
+  async function deleteChatHistoryThread(threadId) {
+    const id = typeof threadId === "string" ? threadId.trim() : "";
+    if (!id) {
+      return;
+    }
+    const threads = await loadChatHistory();
+    const next = threads.filter((t) => t.id !== id);
+    if (next.length === threads.length) {
+      return;
+    }
+    ziaChatHistoryCache = next;
+    broadcastHistoryToZiaChats(ziaChatHistoryCache);
+    await persistChatHistory(ziaChatHistoryCache);
+  }
+
+  async function clearChatHistory() {
+    ziaChatHistoryCache = [];
+    broadcastHistoryToZiaChats(ziaChatHistoryCache);
+    await persistChatHistory(ziaChatHistoryCache);
+  }
+
+  function buildHistoryReplayBlock(priorTurns) {
+    if (!Array.isArray(priorTurns) || !priorTurns.length) {
+      return "";
+    }
+    const recent = priorTurns.slice(-12);
+    const parts = [];
+    let total = 0;
+    const MAX_CHARS = 14000;
+    for (const t of recent) {
+      const u = typeof t?.promptText === "string" ? t.promptText.trim() : "";
+      const a = typeof t?.responseText === "string" ? t.responseText.trim() : "";
+      if (!u && !a) continue;
+      const chunk = `${u ? `User: ${u}\n` : ""}${a ? `Assistant: ${a}` : ""}`.trim();
+      if (total + chunk.length > MAX_CHARS && parts.length) {
+        break;
+      }
+      parts.push(chunk.slice(0, MAX_CHARS));
+      total += chunk.length;
+    }
+    if (!parts.length) {
+      return "";
+    }
+    return [
+      "The user is continuing an earlier chat conversation. Use this prior transcript for context:",
+      "<conversation_history>",
+      parts.join("\n\n"),
+      "</conversation_history>",
+    ].join("\n\n");
+  }
 
   function getChatTabKey(tab) {
     if (!tab) {
@@ -280,6 +476,7 @@
     const text = typeof payload?.text === "string" ? payload.text.trim() : "";
     const tabKeys = Array.isArray(payload?.tabKeys) ? payload.tabKeys : [];
     const rawImages = Array.isArray(payload?.images) ? payload.images : [];
+    const priorTurns = Array.isArray(payload?.priorTurns) ? payload.priorTurns : [];
     if (!requestId || (!text && !rawImages.length)) {
       return;
     }
@@ -343,11 +540,16 @@
 
     try {
       const promptBlocks = [];
+      const historyBlock = !rec.sessionId ? buildHistoryReplayBlock(priorTurns) : "";
       const contextText = await buildWebpageContextBlock(tabKeys);
       const userLine = text || "Describe or help with the attached content.";
+      const sections = [];
+      if (historyBlock) sections.push(historyBlock);
+      if (contextText) sections.push(contextText);
+      sections.push(sections.length ? `User request:\n${userLine}` : userLine);
       promptBlocks.push({
         type: "text",
-        text: contextText ? `${contextText}\n\nUser request:\n${userLine}` : userLine,
+        text: sections.join("\n\n"),
       });
       for (const img of rawImages.slice(0, 4)) {
         if (
@@ -645,6 +847,7 @@
       pushThemeToZiaChat(doc);
       pushContextToZiaChat(doc);
       pushStatusToZiaChat(doc);
+      pushHistoryToZiaChat(doc);
       try {
         const container = browser?.closest?.(".browserSidebarContainer");
         if (container && typeof updatePaneBar === "function") {
@@ -711,6 +914,28 @@
     const onGetSources = () => {
       pushContextToZiaChat(doc);
     };
+    const onGetHistory = () => {
+      pushHistoryToZiaChat(doc);
+    };
+    const onSaveThread = (event) => {
+      try {
+        const payload = event.detail ? JSON.parse(event.detail) : null;
+        if (payload?.thread) {
+          saveChatHistoryThread(payload.thread);
+        }
+      } catch {}
+    };
+    const onDeleteThread = (event) => {
+      try {
+        const payload = event.detail ? JSON.parse(event.detail) : null;
+        if (payload?.id) {
+          deleteChatHistoryThread(payload.id);
+        }
+      } catch {}
+    };
+    const onClearHistory = () => {
+      clearChatHistory();
+    };
     const onOpenUrl = (event) => {
       try {
         const payload = event.detail ? JSON.parse(event.detail) : {};
@@ -735,6 +960,10 @@
     doc.addEventListener("ZiaChat:Auth", onAuth);
     doc.addEventListener("ZiaChat:NewSession", onNewSession);
     doc.addEventListener("ZiaChat:GetSources", onGetSources);
+    doc.addEventListener("ZiaChat:GetHistory", onGetHistory);
+    doc.addEventListener("ZiaChat:SaveThread", onSaveThread);
+    doc.addEventListener("ZiaChat:DeleteThread", onDeleteThread);
+    doc.addEventListener("ZiaChat:ClearHistory", onClearHistory);
     doc.addEventListener("ZiaChat:OpenUrl", onOpenUrl);
     doc.defaultView?.addEventListener(
       "unload",
@@ -747,6 +976,10 @@
         doc.removeEventListener("ZiaChat:Auth", onAuth);
         doc.removeEventListener("ZiaChat:NewSession", onNewSession);
         doc.removeEventListener("ZiaChat:GetSources", onGetSources);
+        doc.removeEventListener("ZiaChat:GetHistory", onGetHistory);
+        doc.removeEventListener("ZiaChat:SaveThread", onSaveThread);
+        doc.removeEventListener("ZiaChat:DeleteThread", onDeleteThread);
+        doc.removeEventListener("ZiaChat:ClearHistory", onClearHistory);
         doc.removeEventListener("ZiaChat:OpenUrl", onOpenUrl);
         teardownChatSession(doc, true);
         ZIA_CHAT_DOCS.delete(doc);

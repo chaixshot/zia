@@ -16,6 +16,13 @@
   const sendBtn = document.getElementById("send-btn");
   const sandboxBtn = document.getElementById("sandbox-btn");
   const sandboxLabel = document.getElementById("sandbox-label");
+  const historyBtn = document.getElementById("history-btn");
+  const historyPopoverEl = document.getElementById("history-popover");
+  const hpSearchEl = document.getElementById("hp-search");
+  const hpListEl = document.getElementById("hp-list");
+  const hpFooterEl = document.getElementById("hp-footer");
+  const hpCountEl = document.getElementById("hp-count");
+  const hpClearBtn = document.getElementById("hp-clear-btn");
   const newChatBtn = document.getElementById("new-chat-btn");
   const contextPickerEl = document.getElementById("context-picker");
   const cpSearchEl = document.getElementById("cp-search");
@@ -53,9 +60,15 @@
     domains: [],
   };
   let agyStatus = { sandboxDir: "", sandboxName: "zia-chat-sandbox", agyFound: true, connected: false };
-  let messages = [];
+  let messages = []; // [{ promptText, tabs, images, responseText, note, isError, ts }]
+  let currentThreadId = "";
+  let currentThreadTitle = "";
+  let currentThreadCreatedAt = 0;
+  let needsHistoryReplay = false;
+  let historyThreads = [];
+  let clearArmedTimer = 0;
   let reqSeq = 0;
-  let activeTurn = null; // { requestId, promptText, tabKeys, images, bodyEl, noteEl, actionsEl, authRowEl, responseText, hasChunk }
+  let activeTurn = null; // { requestId, promptText, tabKeys, images, bodyEl, noteEl, actionsEl, authRowEl, responseText, hasChunk, record }
   const turnsById = new Map();
 
   function svgIcon(paths, size = 14) {
@@ -578,6 +591,7 @@
     if (!contextPickerEl) {
       return;
     }
+    closeHistoryPopover();
     pickerShowAllTabs = false;
     pickerShowAllDomains = false;
     if (cpSearchEl) {
@@ -835,6 +849,42 @@
     }
   }
 
+  function persistCurrentThread() {
+    if (!messages.length) {
+      return;
+    }
+    const now = Date.now();
+    if (!currentThreadId) {
+      currentThreadId = `chat-${now.toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+      currentThreadCreatedAt = messages[0]?.ts || now;
+    }
+    const title = (currentThreadTitle || messages[0]?.promptText || "Image chat").trim().slice(0, 80) || "New Chat";
+    currentThreadTitle = title;
+    const thread = {
+      id: currentThreadId,
+      title,
+      createdAt: currentThreadCreatedAt || now,
+      updatedAt: now,
+      turns: messages.map((m) => ({
+        promptText: m.promptText || "",
+        responseText: m.responseText || "",
+        note: m.note || "",
+        isError: !!m.isError,
+        tabs: (m.tabs || []).map((t) => ({
+          title: t.title || "",
+          url: t.url || "",
+          host: t.host || "",
+        })),
+        images: (m.images || []).map((im) => ({
+          name: im.name || "image",
+          mimeType: im.mimeType || "",
+        })),
+        ts: m.ts || now,
+      })),
+    };
+    document.dispatchEvent(new CustomEvent("ZiaChat:SaveThread", { detail: JSON.stringify({ thread }) }));
+  }
+
   function sendPromptToHost(turnState) {
     activeTurn = turnState;
     turnsById.set(turnState.requestId, turnState);
@@ -849,12 +899,22 @@
     turnState.authRowEl.hidden = true;
     turnState.actionsEl.hidden = true;
     updateSendState();
+
+    const priorTurns = needsHistoryReplay
+      ? messages
+          .filter((m) => m !== turnState.record && (m.promptText || m.responseText))
+          .slice(-12)
+          .map((m) => ({ promptText: m.promptText || "", responseText: m.responseText || "" }))
+      : [];
+    needsHistoryReplay = false;
+
     document.dispatchEvent(
       new CustomEvent("ZiaChat:Prompt", {
         detail: JSON.stringify({
           requestId: turnState.requestId,
           text: turnState.promptText,
           tabKeys: turnState.tabKeys || [],
+          priorTurns,
           images: (turnState.images || [])
             .filter((im) => im.base64 && im.mimeType)
             .map((im) => ({ name: im.name, mimeType: im.mimeType, base64: im.base64 })),
@@ -863,51 +923,53 @@
     );
   }
 
-  function appendTurn(promptText, images, tabsForTurn, hadVision) {
-    const isFirst = messages.length === 0;
-    messages.push({ role: "user", text: promptText, images, tabs: tabsForTurn, hadVision });
-
-    if (isFirst) {
-      emptyEl.hidden = true;
-      feedEl.hidden = false;
-      inputEl.placeholder = "Ask anything...";
-      notifyTitle(promptText || "Image chat");
-    }
-
+  function buildTurnElement({ promptText, images = [], tabs = [], responseText = "", note = "", isError = false, pending = false }) {
     const turn = document.createElement("div");
     turn.className = "msg-turn";
 
     // User bubble (right-aligned Dia accent pill)
     const userWrap = document.createElement("div");
     userWrap.className = "msg-user-wrap";
-    if (tabsForTurn.length) {
+    if (tabs.length) {
       const ctxTags = document.createElement("div");
       ctxTags.className = "msg-context-tags";
-      for (const tab of tabsForTurn.slice(0, 4)) {
+      for (const tab of tabs.slice(0, 4)) {
         const tag = document.createElement("span");
         tag.className = "msg-context-tag";
         tag.textContent = tab.title || tab.host || "Tab";
         tag.title = tab.url || "";
         ctxTags.append(tag);
       }
-      if (tabsForTurn.length > 4) {
+      if (tabs.length > 4) {
         const extra = document.createElement("span");
         extra.className = "msg-context-tag";
-        extra.textContent = `+${tabsForTurn.length - 4} more`;
+        extra.textContent = `+${tabs.length - 4} more`;
         ctxTags.append(extra);
       }
       userWrap.append(ctxTags);
     }
-    if (images.length) {
+    const liveImages = images.filter((im) => im?.objectUrl);
+    const savedImageMeta = images.filter((im) => !im?.objectUrl && im?.name);
+    if (liveImages.length) {
       const imgGrid = document.createElement("div");
       imgGrid.className = "msg-user-images";
-      for (const att of images) {
+      for (const att of liveImages) {
         const im = document.createElement("img");
         im.src = att.objectUrl;
-        im.alt = att.name;
+        im.alt = att.name || "";
         imgGrid.append(im);
       }
       userWrap.append(imgGrid);
+    } else if (savedImageMeta.length) {
+      const imgTags = document.createElement("div");
+      imgTags.className = "msg-context-tags";
+      for (const att of savedImageMeta.slice(0, 4)) {
+        const tag = document.createElement("span");
+        tag.className = "msg-context-tag";
+        tag.textContent = att.name;
+        imgTags.append(tag);
+      }
+      userWrap.append(imgTags);
     }
     if (promptText) {
       const bubble = document.createElement("div");
@@ -917,17 +979,24 @@
     }
     turn.append(userWrap);
 
-    // Assistant reply (live streaming from Antigravity ACP)
+    // Assistant reply
     const asst = document.createElement("div");
     asst.className = "msg-assistant";
 
     const body = document.createElement("div");
-    body.className = "msg-assistant-body is-pending";
-    body.textContent = "Thinking...";
+    body.className = pending ? "msg-assistant-body is-pending" : "msg-assistant-body";
+    if (pending) {
+      body.textContent = "Thinking...";
+    } else if (responseText) {
+      body.replaceChildren(renderMarkdownBlocks(responseText));
+    } else {
+      body.textContent = "(No response)";
+    }
 
-    const note = document.createElement("div");
-    note.className = "msg-assistant-note";
-    note.hidden = true;
+    const noteEl = document.createElement("div");
+    noteEl.className = isError ? "msg-assistant-note is-error" : "msg-assistant-note";
+    noteEl.textContent = note || "";
+    noteEl.hidden = !note;
 
     const authRow = document.createElement("div");
     authRow.className = "msg-auth-row";
@@ -935,21 +1004,9 @@
 
     const actions = document.createElement("div");
     actions.className = "msg-actions";
-    actions.hidden = true;
+    actions.hidden = pending || !responseText;
 
-    const requestId = `req-${Date.now().toString(36)}-${++reqSeq}`;
-    const turnState = {
-      requestId,
-      promptText,
-      tabKeys: tabsForTurn.map((t) => t.key),
-      images,
-      bodyEl: body,
-      noteEl: note,
-      authRowEl: authRow,
-      actionsEl: actions,
-      responseText: "",
-      hasChunk: false,
-    };
+    let copySourceText = () => responseText || body.textContent || "";
 
     const upBtn = document.createElement("button");
     upBtn.type = "button";
@@ -986,15 +1043,70 @@
     const copySvg = () => svgIcon(["M8 8m0 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2z", "M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"]);
     copyBtn.append(copySvg());
     copyBtn.addEventListener("click", () => {
-      navigator.clipboard?.writeText(turnState.responseText || body.textContent || "").catch(() => {});
+      navigator.clipboard?.writeText(copySourceText()).catch(() => {});
       copyBtn.replaceChildren(svgIcon(["M20 6 9 17l-5-5"]));
       setTimeout(() => copyBtn.replaceChildren(copySvg()), 1200);
     });
 
     actions.append(upBtn, downBtn, copyBtn);
-    asst.append(body, note, authRow, actions);
+    asst.append(body, noteEl, authRow, actions);
     turn.append(asst);
-    feedEl.append(turn);
+    return {
+      turn,
+      body,
+      noteEl,
+      authRow,
+      actions,
+      setCopySource(fn) {
+        copySourceText = fn;
+      },
+    };
+  }
+
+  function appendTurn(promptText, images, tabsForTurn, hadVision) {
+    const isFirst = messages.length === 0;
+    const now = Date.now();
+    const record = {
+      promptText,
+      tabs: tabsForTurn.map((t) => ({ title: t.title || "", url: t.url || "", host: t.host || "" })),
+      images: images.map((im) => ({ name: im.name || "image", mimeType: im.mimeType || "" })),
+      responseText: "",
+      note: "",
+      isError: false,
+      ts: now,
+    };
+    messages.push(record);
+
+    if (isFirst) {
+      emptyEl.hidden = true;
+      feedEl.hidden = false;
+      inputEl.placeholder = "Ask anything...";
+      currentThreadTitle = (promptText || "Image chat").trim().slice(0, 64);
+      if (!currentThreadId) {
+        currentThreadId = `chat-${now.toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+        currentThreadCreatedAt = now;
+      }
+      notifyTitle(currentThreadTitle);
+    }
+
+    const dom = buildTurnElement({ promptText, images, tabs: tabsForTurn, pending: true });
+    const requestId = `req-${Date.now().toString(36)}-${++reqSeq}`;
+    const turnState = {
+      requestId,
+      promptText,
+      tabKeys: tabsForTurn.map((t) => t.key),
+      images,
+      bodyEl: dom.body,
+      noteEl: dom.noteEl,
+      authRowEl: dom.authRow,
+      actionsEl: dom.actions,
+      responseText: "",
+      hasChunk: false,
+      record,
+    };
+    dom.setCopySource(() => turnState.responseText || dom.body.textContent || "");
+
+    feedEl.append(dom.turn);
     scrollFeedToBottom(true);
 
     sendPromptToHost(turnState);
@@ -1519,9 +1631,14 @@
         turnState.bodyEl.textContent = "Thinking...";
       }
     } else if (data.type === "blocked") {
-      turnState.noteEl.textContent = data.reason || "Blocked write outside sandbox folder.";
+      const reason = data.reason || "Blocked write outside sandbox folder.";
+      turnState.noteEl.textContent = reason;
       turnState.noteEl.classList.remove("is-error");
       turnState.noteEl.hidden = false;
+      if (turnState.record) {
+        turnState.record.note = reason;
+        turnState.record.isError = false;
+      }
       scrollFeedToBottom(false);
     } else if (data.type === "done") {
       if (!turnState.hasChunk) {
@@ -1530,12 +1647,19 @@
       } else {
         renderTurnMarkdown(turnState);
       }
+      if (turnState.record) {
+        turnState.record.responseText = turnState.responseText;
+        turnState.record.ts = Date.now();
+      }
       turnState.actionsEl.hidden = !turnState.responseText;
       if (activeTurn === turnState) {
         activeTurn = null;
         updateSendState();
       }
       turnsById.delete(turnState.requestId);
+      if (turnState.responseText || turnState.promptText) {
+        persistCurrentThread();
+      }
       scrollFeedToBottom(false);
     } else if (data.type === "auth_required") {
       turnState.bodyEl.classList.remove("is-pending");
@@ -1566,19 +1690,239 @@
       } else {
         renderTurnMarkdown(turnState);
       }
-      turnState.noteEl.textContent = data.message || "Unknown error.";
+      const errMsg = data.message || "Unknown error.";
+      turnState.noteEl.textContent = errMsg;
       turnState.noteEl.classList.add("is-error");
       turnState.noteEl.hidden = false;
+      if (turnState.record) {
+        turnState.record.responseText = turnState.responseText;
+        turnState.record.note = errMsg;
+        turnState.record.isError = true;
+      }
       if (activeTurn === turnState) {
         activeTurn = null;
         updateSendState();
       }
       turnsById.delete(turnState.requestId);
+      if (turnState.hasChunk) {
+        persistCurrentThread();
+      }
       scrollFeedToBottom(true);
     }
   }
 
+  /* ---------- Chat History Popover ---------- */
+  const trashSvg = () =>
+    svgIcon(["M3 6h18", "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6", "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"], 13);
+
+  function disarmClearHistory() {
+    if (clearArmedTimer) {
+      clearTimeout(clearArmedTimer);
+      clearArmedTimer = 0;
+    }
+    if (hpClearBtn) {
+      hpClearBtn.classList.remove("is-armed");
+      hpClearBtn.textContent = "Clear all";
+    }
+  }
+
+  function closeHistoryPopover() {
+    if (!historyPopoverEl || historyPopoverEl.hidden) {
+      return;
+    }
+    historyPopoverEl.hidden = true;
+    historyBtn?.setAttribute("aria-expanded", "false");
+    disarmClearHistory();
+  }
+
+  function openHistoryPopover() {
+    if (!historyPopoverEl) {
+      return;
+    }
+    closeContextPicker();
+    if (hpSearchEl) {
+      hpSearchEl.value = "";
+    }
+    disarmClearHistory();
+    document.dispatchEvent(new CustomEvent("ZiaChat:GetHistory"));
+    historyPopoverEl.hidden = false;
+    historyBtn?.setAttribute("aria-expanded", "true");
+    renderHistoryPopover();
+    requestAnimationFrame(() => hpSearchEl?.focus());
+  }
+
+  function formatRelativeTime(ts) {
+    const diffSec = Math.max(0, Math.floor((Date.now() - (Number(ts) || 0)) / 1000));
+    if (diffSec < 60) return "Just now";
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin}m ago`;
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return `${diffHr}h ago`;
+    const diffDay = Math.floor(diffHr / 24);
+    if (diffDay < 7) return `${diffDay}d ago`;
+    try {
+      return new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    } catch {
+      return "";
+    }
+  }
+
+  function historyDateBucket(ts) {
+    const now = new Date();
+    const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const t = Number(ts) || 0;
+    if (t >= startToday) return "Today";
+    if (t >= startToday - 86400000) return "Yesterday";
+    if (t >= startToday - 7 * 86400000) return "Previous 7 days";
+    return "Older";
+  }
+
+  function openHistoryThread(thread) {
+    if (!thread || !Array.isArray(thread.turns) || !thread.turns.length) {
+      return;
+    }
+    if (activeTurn?.renderRaf) {
+      cancelAnimationFrame(activeTurn.renderRaf);
+      activeTurn.renderRaf = 0;
+    }
+    if (activeTurn) {
+      document.dispatchEvent(new CustomEvent("ZiaChat:Cancel"));
+      activeTurn = null;
+    }
+    turnsById.clear();
+    document.dispatchEvent(new CustomEvent("ZiaChat:NewSession"));
+
+    currentThreadId = thread.id;
+    currentThreadTitle = thread.title || "Chat";
+    currentThreadCreatedAt = thread.createdAt || Date.now();
+    needsHistoryReplay = true;
+    messages = thread.turns.map((t) => ({
+      promptText: t.promptText || "",
+      tabs: Array.isArray(t.tabs) ? t.tabs : [],
+      images: Array.isArray(t.images) ? t.images : [],
+      responseText: t.responseText || "",
+      note: t.note || "",
+      isError: !!t.isError,
+      ts: t.ts || thread.updatedAt || Date.now(),
+    }));
+
+    feedEl.replaceChildren();
+    for (const m of messages) {
+      const dom = buildTurnElement({
+        promptText: m.promptText,
+        images: m.images,
+        tabs: m.tabs,
+        responseText: m.responseText,
+        note: m.note,
+        isError: m.isError,
+        pending: false,
+      });
+      feedEl.append(dom.turn);
+    }
+
+    emptyEl.hidden = true;
+    feedEl.hidden = false;
+    inputEl.placeholder = "Ask anything...";
+    notifyTitle(currentThreadTitle);
+    closeHistoryPopover();
+    updateSendState();
+    scrollFeedToBottom(true);
+    inputEl.focus();
+  }
+
+  function renderHistoryPopover() {
+    if (!hpListEl) {
+      return;
+    }
+    const q = (hpSearchEl?.value || "").trim().toLowerCase();
+    hpListEl.replaceChildren();
+
+    const filtered = historyThreads.filter((th) => {
+      if (!q) return true;
+      if ((th.title || "").toLowerCase().includes(q)) return true;
+      return (th.turns || []).some(
+        (t) =>
+          (t.promptText || "").toLowerCase().includes(q) ||
+          (t.responseText || "").toLowerCase().includes(q)
+      );
+    });
+
+    if (hpFooterEl && hpCountEl) {
+      hpFooterEl.hidden = historyThreads.length === 0;
+      hpCountEl.textContent = `${historyThreads.length} ${historyThreads.length === 1 ? "chat" : "chats"}`;
+    }
+
+    if (!filtered.length) {
+      const empty = document.createElement("div");
+      empty.className = "cp-empty";
+      empty.textContent = q ? "No matching chats" : "No saved chats yet";
+      hpListEl.append(empty);
+      return;
+    }
+
+    const bucketOrder = ["Today", "Yesterday", "Previous 7 days", "Older"];
+    const buckets = new Map();
+    for (const th of filtered) {
+      const b = historyDateBucket(th.updatedAt || th.createdAt);
+      if (!buckets.has(b)) buckets.set(b, []);
+      buckets.get(b).push(th);
+    }
+
+    for (const bucketName of bucketOrder) {
+      const list = buckets.get(bucketName);
+      if (!list?.length) continue;
+      const lbl = document.createElement("div");
+      lbl.className = "cp-section-label";
+      lbl.textContent = bucketName;
+      hpListEl.append(lbl);
+
+      for (const th of list) {
+        const row = document.createElement("div");
+        row.className = "hp-row";
+        row.setAttribute("role", "option");
+        const isCurrent = th.id === currentThreadId;
+        row.dataset.active = String(isCurrent);
+        row.setAttribute("aria-selected", String(isCurrent));
+
+        const mainBtn = document.createElement("button");
+        mainBtn.type = "button";
+        mainBtn.className = "hp-row-main";
+        const titleEl = document.createElement("span");
+        titleEl.className = "hp-row-title";
+        titleEl.textContent = th.title || "Untitled chat";
+        const metaEl = document.createElement("span");
+        metaEl.className = "hp-row-meta";
+        const turnCount = (th.turns || []).length;
+        const rel = formatRelativeTime(th.updatedAt || th.createdAt);
+        metaEl.textContent = `${rel} \u00b7 ${turnCount} ${turnCount === 1 ? "turn" : "turns"}`;
+        mainBtn.append(titleEl, metaEl);
+        mainBtn.addEventListener("click", () => openHistoryThread(th));
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "hp-row-delete";
+        delBtn.title = "Delete chat";
+        delBtn.setAttribute("aria-label", `Delete ${th.title || "chat"}`);
+        delBtn.append(trashSvg());
+        delBtn.addEventListener("click", (event) => {
+          event.stopPropagation();
+          historyThreads = historyThreads.filter((x) => x.id !== th.id);
+          document.dispatchEvent(new CustomEvent("ZiaChat:DeleteThread", { detail: JSON.stringify({ id: th.id }) }));
+          if (th.id === currentThreadId) {
+            resetChat();
+          } else {
+            renderHistoryPopover();
+          }
+        });
+
+        row.append(mainBtn, delBtn);
+        hpListEl.append(row);
+      }
+    }
+  }
+
   function resetChat() {
+    closeHistoryPopover();
     if (activeTurn?.renderRaf) {
       cancelAnimationFrame(activeTurn.renderRaf);
       activeTurn.renderRaf = 0;
@@ -1589,6 +1933,10 @@
     }
     turnsById.clear();
     messages = [];
+    currentThreadId = "";
+    currentThreadTitle = "";
+    currentThreadCreatedAt = 0;
+    needsHistoryReplay = false;
     feedEl.replaceChildren();
     feedEl.hidden = true;
     emptyEl.hidden = false;
@@ -1674,11 +2022,57 @@
     ) {
       closeContextPicker();
     }
+    if (
+      historyPopoverEl &&
+      !historyPopoverEl.hidden &&
+      !historyPopoverEl.contains(event.target) &&
+      !historyBtn?.contains(event.target)
+    ) {
+      closeHistoryPopover();
+    }
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && contextPickerEl && !contextPickerEl.hidden) {
-      closeContextPicker();
+    if (event.key === "Escape") {
+      if (contextPickerEl && !contextPickerEl.hidden) {
+        closeContextPicker();
+        inputEl.focus();
+      } else if (historyPopoverEl && !historyPopoverEl.hidden) {
+        closeHistoryPopover();
+        inputEl.focus();
+      }
+    }
+  });
+  historyBtn?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (historyPopoverEl && !historyPopoverEl.hidden) {
+      closeHistoryPopover();
+    } else {
+      openHistoryPopover();
+    }
+  });
+  hpSearchEl?.addEventListener("input", () => renderHistoryPopover());
+  hpSearchEl?.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeHistoryPopover();
       inputEl.focus();
+    }
+  });
+  hpClearBtn?.addEventListener("click", () => {
+    if (!hpClearBtn.classList.contains("is-armed")) {
+      hpClearBtn.classList.add("is-armed");
+      hpClearBtn.textContent = "Click again to clear";
+      clearArmedTimer = setTimeout(disarmClearHistory, 3500);
+      return;
+    }
+    disarmClearHistory();
+    historyThreads = [];
+    document.dispatchEvent(new CustomEvent("ZiaChat:ClearHistory"));
+    if (currentThreadId) {
+      resetChat();
+    } else {
+      renderHistoryPopover();
     }
   });
   fileInputEl.addEventListener("change", () => {
@@ -1744,6 +2138,18 @@
   document.addEventListener("ZiaChat:Status", (event) => {
     try {
       applyStatus(JSON.parse(event.detail));
+    } catch {}
+  });
+
+  document.addEventListener("ZiaChat:History", (event) => {
+    try {
+      const payload = JSON.parse(event.detail);
+      if (Array.isArray(payload?.threads)) {
+        historyThreads = payload.threads;
+        if (historyPopoverEl && !historyPopoverEl.hidden) {
+          renderHistoryPopover();
+        }
+      }
     } catch {}
   });
 
