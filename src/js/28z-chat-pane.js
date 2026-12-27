@@ -975,6 +975,15 @@
         }
       } catch {}
     };
+    const onHistoryState = (event) => {
+      try {
+        const payload = event.detail ? JSON.parse(event.detail) : {};
+        const bar = browser?.closest?.(".browserSidebarContainer")?.querySelector?.(".zia-pane-bar");
+        if (bar) {
+          bar.toggleAttribute("zia-chat-history-open", !!payload?.open);
+        }
+      } catch {}
+    };
 
     doc.addEventListener("ZiaChat:Ready", onReady);
     doc.addEventListener("ZiaChat:Title", onTitle);
@@ -992,6 +1001,7 @@
     doc.addEventListener("ZiaChat:StartSnip", onStartSnip);
     doc.addEventListener("ZiaChat:CancelSnip", onCancelSnip);
     doc.addEventListener("ZiaChat:PreviewImage", onPreviewImage);
+    doc.addEventListener("ZiaChat:HistoryState", onHistoryState);
     doc.defaultView?.addEventListener(
       "unload",
       () => {
@@ -1011,6 +1021,7 @@
         doc.removeEventListener("ZiaChat:StartSnip", onStartSnip);
         doc.removeEventListener("ZiaChat:CancelSnip", onCancelSnip);
         doc.removeEventListener("ZiaChat:PreviewImage", onPreviewImage);
+        doc.removeEventListener("ZiaChat:HistoryState", onHistoryState);
         cancelChatCircleSnip(doc);
         teardownChatSession(doc, true);
         ZIA_CHAT_DOCS.delete(doc);

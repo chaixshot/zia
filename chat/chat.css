@@ -953,12 +953,12 @@ body {
   height: 26px;
 }
 
-/* ---------- Chat history popover ---------- */
+/* ---------- Chat history popover (anchored under pane header "Chat / title v") ---------- */
 .history-popover {
   position: absolute;
-  top: calc(100% + 4px);
-  right: 14px;
-  width: min(calc(100% - 28px), 330px);
+  top: 2px;
+  left: 12px;
+  width: min(calc(100% - 24px), 330px);
   max-height: min(68vh, 460px);
   display: flex;
   flex-direction: column;

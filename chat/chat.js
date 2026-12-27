@@ -1798,6 +1798,7 @@
     historyPopoverEl.hidden = true;
     historyBtn?.setAttribute("aria-expanded", "false");
     disarmClearHistory();
+    document.dispatchEvent(new CustomEvent("ZiaChat:HistoryState", { detail: JSON.stringify({ open: false }) }));
   }
 
   function openHistoryPopover() {
@@ -1812,6 +1813,7 @@
     document.dispatchEvent(new CustomEvent("ZiaChat:GetHistory"));
     historyPopoverEl.hidden = false;
     historyBtn?.setAttribute("aria-expanded", "true");
+    document.dispatchEvent(new CustomEvent("ZiaChat:HistoryState", { detail: JSON.stringify({ open: true }) }));
     renderHistoryPopover();
     requestAnimationFrame(() => hpSearchEl?.focus());
   }
@@ -2238,6 +2240,14 @@
         }
       }
     } catch {}
+  });
+
+  document.addEventListener("ZiaChat:ToggleHistory", () => {
+    if (historyPopoverEl && !historyPopoverEl.hidden) {
+      closeHistoryPopover();
+    } else {
+      openHistoryPopover();
+    }
   });
 
   document.addEventListener("ZiaChat:Stream", (event) => {

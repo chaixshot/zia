@@ -1838,8 +1838,35 @@
         );
       })
     );
-    address.append(host, rest, addressActions);
-    address.addEventListener("click", () => {
+    const chatCaret = document.createElementNS(XHTML_NS, "span");
+    chatCaret.className = "zia-pane-chat-caret";
+    chatCaret.setAttribute("aria-hidden", "true");
+    const caretSvg = document.createElementNS(SVG_NS, "svg");
+    caretSvg.setAttribute("viewBox", "0 0 24 24");
+    caretSvg.setAttribute("width", "12");
+    caretSvg.setAttribute("height", "12");
+    caretSvg.setAttribute("fill", "none");
+    caretSvg.setAttribute("stroke", "currentColor");
+    caretSvg.setAttribute("stroke-width", "2.1");
+    caretSvg.setAttribute("stroke-linecap", "round");
+    caretSvg.setAttribute("stroke-linejoin", "round");
+    const caretPath = document.createElementNS(SVG_NS, "path");
+    caretPath.setAttribute("d", "m6 9 6 6 6-6");
+    caretSvg.appendChild(caretPath);
+    chatCaret.appendChild(caretSvg);
+
+    address.append(host, rest, chatCaret, addressActions);
+    address.addEventListener("click", (event) => {
+      if (bar.getAttribute("zia-chat-pane") === "true") {
+        event.preventDefault();
+        event.stopPropagation();
+        selectPane();
+        const chatDoc = paneBrowser(container)?.contentDocument;
+        if (chatDoc?.defaultView) {
+          chatDoc.dispatchEvent(new chatDoc.defaultView.CustomEvent("ZiaChat:ToggleHistory"));
+        }
+        return;
+      }
       selectPane();
       requestAnimationFrame(() => {
         placeOpenedAddressBar();
@@ -1999,6 +2026,7 @@
       // (no address yet, or one without a host or path)
     }
     const title = (browser.contentTitle || tab?.label || "").trim();
+    const addressEl = bar.querySelector(".zia-pane-address");
     if (isChatPane) {
       bar.setAttribute("zia-chat-pane", "true");
       bar.removeAttribute("zia-newtab-pane");
@@ -2007,8 +2035,10 @@
       bar.toggleAttribute("light", root.hasAttribute("zia-light"));
       bar.querySelector(".zia-pane-host").textContent = "Chat";
       bar.querySelector(".zia-pane-rest").textContent = ` / ${title || "New Chat"}`;
+      if (addressEl) addressEl.title = "Chat history";
     } else if (isNewTabPane) {
       bar.removeAttribute("zia-chat-pane");
+      bar.removeAttribute("zia-chat-history-open");
       bar.setAttribute("zia-newtab-pane", "true");
       bar.style.setProperty("--zia-pane-bg", "transparent");
       container.style.setProperty("--zia-pane-bg", "transparent");
@@ -2018,12 +2048,15 @@
       }
       bar.querySelector(".zia-pane-host").textContent = "";
       bar.querySelector(".zia-pane-rest").textContent = "";
+      if (addressEl) addressEl.removeAttribute("title");
     } else {
       bar.removeAttribute("zia-chat-pane");
+      bar.removeAttribute("zia-chat-history-open");
       bar.removeAttribute("zia-newtab-pane");
       bar.querySelector(".zia-pane-host").textContent = isBlankNewTab ? "" : host || title;
       bar.querySelector(".zia-pane-rest").textContent =
         !isBlankNewTab && host && title && title !== host && !isHomePage ? ` / ${title}` : "";
+      if (addressEl) addressEl.removeAttribute("title");
     }
 
     bar.querySelector(".zia-pane-back").disabled = !browser.canGoBack;

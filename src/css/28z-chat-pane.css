@@ -259,12 +259,46 @@
   display: none !important;
 }
 
+.zia-pane-chat-caret {
+  display: none;
+}
+
 .zia-pane-bar[zia-chat-pane="true"] .zia-pane-address {
-  pointer-events: none;
-  padding-inline-start: 4px;
+  flex: 0 1 auto !important;
+  margin-inline-end: auto !important;
+  padding-inline: 6px 6px !important;
+  cursor: pointer !important;
+}
+
+.zia-pane-bar[zia-chat-pane="true"] .zia-pane-rest {
+  flex: 0 1 auto !important;
+}
+
+.zia-pane-bar[zia-chat-pane="true"] .zia-pane-chat-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  margin-inline-start: 4px;
+  opacity: 0.54;
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), opacity 140ms ease;
+}
+
+.zia-pane-bar[zia-chat-pane="true"] .zia-pane-address:hover .zia-pane-chat-caret {
+  opacity: 0.9;
+}
+
+.zia-pane-bar[zia-chat-pane="true"][zia-chat-history-open="true"] .zia-pane-address {
+  background: var(--zia-pane-hover);
+}
+
+.zia-pane-bar[zia-chat-pane="true"][zia-chat-history-open="true"] .zia-pane-chat-caret {
+  transform: rotate(180deg);
+  opacity: 0.92;
 }
 
 .zia-pane-bar[zia-chat-pane="true"] .zia-pane-host {
+  flex: none !important;
   font-weight: 580;
 }
 
