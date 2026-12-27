@@ -4,6 +4,12 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.201] — 2026-12-27
+
+### Fixed
+- **Pixel-centered Send & Stop button icons (`chat/`, `newtab/`):**
+  - Switched `.send-btn svg` from an odd `15×15px` box inside the even `30×30px` circle (which caused a `+0.5px` down-right rounding shift) to `16×16px` (`7px` exact integer margin on all four sides) and aligned the Stop square to an exact `10×10px` rect inside a `16×16` `viewBox` (`10px` margin on all four sides).
+
 ## [2.122.200] — 2026-12-27
 
 ### Added

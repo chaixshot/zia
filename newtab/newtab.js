@@ -2118,16 +2118,16 @@
     const stopBtn = document.createElement("span");
     stopBtn.className = "morph-stop-btn";
     const stopSvg = document.createElementNS(SVG_NS, "svg");
-    stopSvg.setAttribute("viewBox", "0 0 24 24");
-    stopSvg.setAttribute("width", "13");
-    stopSvg.setAttribute("height", "13");
+    stopSvg.setAttribute("viewBox", "0 0 16 16");
+    stopSvg.setAttribute("width", "16");
+    stopSvg.setAttribute("height", "16");
     stopSvg.setAttribute("fill", "currentColor");
     const stopRect = document.createElementNS(SVG_NS, "rect");
-    stopRect.setAttribute("x", "6");
-    stopRect.setAttribute("y", "6");
-    stopRect.setAttribute("width", "12");
-    stopRect.setAttribute("height", "12");
-    stopRect.setAttribute("rx", "2.5");
+    stopRect.setAttribute("x", "3");
+    stopRect.setAttribute("y", "3");
+    stopRect.setAttribute("width", "10");
+    stopRect.setAttribute("height", "10");
+    stopRect.setAttribute("rx", "2");
     stopSvg.append(stopRect);
     stopBtn.append(stopSvg);
 

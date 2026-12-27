@@ -854,20 +854,20 @@
     inputEl.style.height = `${Math.min(150, Math.max(30, inputEl.scrollHeight))}px`;
   }
 
-  const sendArrowIcon = () => svgIcon(["M12 19V5", "m6 11 6-6 6 6"], 15);
+  const sendArrowIcon = () => svgIcon(["M12 19V5", "m6 11 6-6 6 6"], 16);
   const stopSquareIcon = () => {
     const svg = document.createElementNS(SVG_NS, "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("width", "12");
-    svg.setAttribute("height", "12");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("width", "16");
+    svg.setAttribute("height", "16");
     svg.setAttribute("fill", "currentColor");
     svg.setAttribute("aria-hidden", "true");
     const rect = document.createElementNS(SVG_NS, "rect");
-    rect.setAttribute("x", "5");
-    rect.setAttribute("y", "5");
-    rect.setAttribute("width", "14");
-    rect.setAttribute("height", "14");
-    rect.setAttribute("rx", "2.5");
+    rect.setAttribute("x", "3");
+    rect.setAttribute("y", "3");
+    rect.setAttribute("width", "10");
+    rect.setAttribute("height", "10");
+    rect.setAttribute("rx", "2");
     svg.append(rect);
     return svg;
   };
