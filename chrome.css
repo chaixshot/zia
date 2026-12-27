@@ -13280,6 +13280,74 @@ zen-workspace-creation {
     transition: none !important;
   }
 }
+
+/* ---------- Circle-to-Search snip overlay triggered from Chat eye button ---------- */
+#zia-snip-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483647 !important;
+  pointer-events: auto !important;
+  cursor: crosshair !important;
+  user-select: none !important;
+  opacity: 0;
+  transition: opacity 160ms cubic-bezier(0.16, 1, 0.3, 1);
+
+  &[data-open="true"] {
+    opacity: 1;
+  }
+
+  &[data-capturing="true"] {
+    opacity: 0 !important;
+    transition: none !important;
+    pointer-events: none !important;
+  }
+}
+
+#zia-snip-canvas {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  pointer-events: auto !important;
+}
+
+#zia-snip-hint {
+  position: fixed !important;
+  top: 22px !important;
+  left: 50% !important;
+  transform: translateX(-50%) translateY(0) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 7px 14px !important;
+  border-radius: 999px !important;
+  background: rgba(24, 25, 31, 0.84) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 12px 32px rgba(0, 0, 0, 0.42) !important;
+  backdrop-filter: blur(18px) saturate(1.3) !important;
+  color: rgba(255, 255, 255, 0.92) !important;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.008em !important;
+  pointer-events: none !important;
+  transition: opacity 150ms ease, transform 180ms cubic-bezier(0.16, 1, 0.3, 1) !important;
+
+  &[data-hidden="true"] {
+    opacity: 0 !important;
+    transform: translateX(-50%) translateY(-8px) !important;
+  }
+
+  & .zia-snip-hint-kbd {
+    font-size: 11px !important;
+    padding: 1.5px 6px !important;
+    border-radius: 5px !important;
+    background: rgba(255, 255, 255, 0.1) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    color: rgba(255, 255, 255, 0.72) !important;
+  }
+}
 /* Zia Settings (zia.uc.js, 28u-settings-page.js), drawn as Zia draws the sidebar and its
    cards: the card as a hover card (its colour, squircle and glass edge), the sections down
    the side as tabs (the one in view lit as the selected tab), the settings as tab rows,

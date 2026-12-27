@@ -951,6 +951,12 @@
         }
       } catch {}
     };
+    const onStartSnip = () => {
+      startChatCircleSnip(doc);
+    };
+    const onCancelSnip = () => {
+      cancelChatCircleSnip(doc);
+    };
 
     doc.addEventListener("ZiaChat:Ready", onReady);
     doc.addEventListener("ZiaChat:Title", onTitle);
@@ -965,6 +971,8 @@
     doc.addEventListener("ZiaChat:DeleteThread", onDeleteThread);
     doc.addEventListener("ZiaChat:ClearHistory", onClearHistory);
     doc.addEventListener("ZiaChat:OpenUrl", onOpenUrl);
+    doc.addEventListener("ZiaChat:StartSnip", onStartSnip);
+    doc.addEventListener("ZiaChat:CancelSnip", onCancelSnip);
     doc.defaultView?.addEventListener(
       "unload",
       () => {
@@ -981,6 +989,9 @@
         doc.removeEventListener("ZiaChat:DeleteThread", onDeleteThread);
         doc.removeEventListener("ZiaChat:ClearHistory", onClearHistory);
         doc.removeEventListener("ZiaChat:OpenUrl", onOpenUrl);
+        doc.removeEventListener("ZiaChat:StartSnip", onStartSnip);
+        doc.removeEventListener("ZiaChat:CancelSnip", onCancelSnip);
+        cancelChatCircleSnip(doc);
         teardownChatSession(doc, true);
         ZIA_CHAT_DOCS.delete(doc);
       },
@@ -990,6 +1001,702 @@
     if (doc.readyState === "complete" || doc.readyState === "interactive") {
       flushInitial();
     }
+  }
+
+  /* ---------- Circle-to-Search snip overlay & high-DPI region capture ---------- */
+  let activeChatSnip = null; // { doc, overlay, raf, cleanup }
+
+  async function queryBrowserScrollOffset(browser) {
+    const fallback = (typeof scrollPositions !== "undefined" && scrollPositions?.get?.(browser)) || { x: 0, y: 0 };
+    try {
+      const wg = browser?.browsingContext?.currentWindowGlobal;
+      const actor = wg?.getActor?.("Zia");
+      if (actor) {
+        const res = await Promise.race([
+          actor.sendQuery("Zia:GetScrollOffset", {}),
+          new Promise((resolve) => setTimeout(() => resolve(null), 350)),
+        ]);
+        if (res && typeof res.x === "number" && typeof res.y === "number") {
+          return res;
+        }
+      }
+    } catch {}
+    return fallback;
+  }
+
+  async function captureWindowRegionPng(rect) {
+    const x = Math.max(0, Math.floor(rect.x));
+    const y = Math.max(0, Math.floor(rect.y));
+    const w = Math.max(1, Math.min(window.innerWidth - x, Math.ceil(rect.w)));
+    const h = Math.max(1, Math.min(window.innerHeight - y, Math.ceil(rect.h)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const scale = Math.min(dpr, 1400 / Math.max(w, h, 1));
+    const outW = Math.max(1, Math.round(w * scale));
+    const outH = Math.max(1, Math.round(h * scale));
+
+    const canvas = document.createElementNS(XHTML_NS, "canvas");
+    canvas.width = outW;
+    canvas.height = outH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      return null;
+    }
+
+    // 1. Base chrome window snapshot (toolbars, sidebar, borders, in-process chrome)
+    try {
+      const winGlobal = window.browsingContext?.currentWindowGlobal;
+      if (winGlobal?.drawSnapshot) {
+        const winBmp = await winGlobal.drawSnapshot(new DOMRect(x, y, w, h), scale, "rgb(20, 21, 26)");
+        if (winBmp) {
+          try {
+            ctx.drawImage(winBmp, 0, 0, outW, outH);
+          } finally {
+            winBmp.close();
+          }
+        }
+      }
+    } catch (err) {
+      noteError("chat snip: window drawSnapshot", err);
+    }
+
+    // 2. Composite every intersecting visible <browser> (OOP web content, canvas, PDF, video)
+    const containers = gBrowser?.tabpanels?.querySelectorAll?.(
+      '.browserSidebarContainer.deck-selected, .browserSidebarContainer[zen-split="true"]'
+    );
+    const browsers = [];
+    for (const c of containers || []) {
+      const cs = getComputedStyle(c);
+      if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) {
+        continue;
+      }
+      const b = c.querySelector("browser");
+      if (b && !browsers.includes(b)) {
+        browsers.push(b);
+      }
+    }
+
+    for (const browser of browsers) {
+      const br = browser.getBoundingClientRect();
+      if (br.width < 2 || br.height < 2) {
+        continue;
+      }
+      const ix0 = Math.max(x, br.left);
+      const iy0 = Math.max(y, br.top);
+      const ix1 = Math.min(x + w, br.right);
+      const iy1 = Math.min(y + h, br.bottom);
+      const iw = ix1 - ix0;
+      const ih = iy1 - iy0;
+      if (iw < 1 || ih < 1) {
+        continue;
+      }
+
+      const wg = browser.browsingContext?.currentWindowGlobal;
+      if (!wg?.drawSnapshot) {
+        continue;
+      }
+      const zoom = Math.max(0.1, Number(browser.fullZoom) || 1);
+      const scroll = await queryBrowserScrollOffset(browser);
+      const isTransparent = browser.getAttribute("transparent") === "true";
+      const backing = isTransparent ? "transparent" : "rgb(255, 255, 255)";
+      const srcRect = new DOMRect(
+        scroll.x + (ix0 - br.left) / zoom,
+        scroll.y + (iy0 - br.top) / zoom,
+        iw / zoom,
+        ih / zoom
+      );
+      try {
+        const bmp = await wg.drawSnapshot(srcRect, scale * zoom, backing);
+        if (bmp) {
+          try {
+            ctx.drawImage(
+              bmp,
+              (ix0 - x) * scale,
+              (iy0 - y) * scale,
+              iw * scale,
+              ih * scale
+            );
+          } finally {
+            bmp.close();
+          }
+        }
+      } catch (err) {
+        noteError("chat snip: browser drawSnapshot", err);
+      }
+    }
+
+    let mimeType = "image/png";
+    let dataUrl = canvas.toDataURL("image/png");
+    let comma = dataUrl.indexOf(",");
+    let base64 = comma >= 0 ? dataUrl.slice(comma + 1) : "";
+    if (base64.length > 2_000_000) {
+      mimeType = "image/jpeg";
+      dataUrl = canvas.toDataURL("image/jpeg", 0.9);
+      comma = dataUrl.indexOf(",");
+      base64 = comma >= 0 ? dataUrl.slice(comma + 1) : "";
+    }
+    if (!base64) {
+      return null;
+    }
+    const stamp = new Date().toTimeString().slice(0, 8).replace(/:/g, "");
+    return {
+      name: `snip-${stamp}.${mimeType === "image/png" ? "png" : "jpg"}`,
+      mimeType,
+      base64,
+      width: outW,
+      height: outH,
+    };
+  }
+
+  function cancelChatCircleSnip(onlyForDoc = null) {
+    if (!activeChatSnip) {
+      return;
+    }
+    if (onlyForDoc && activeChatSnip.doc !== onlyForDoc) {
+      return;
+    }
+    const cur = activeChatSnip;
+    activeChatSnip = null;
+    try {
+      cur.cleanup?.();
+    } catch {}
+    dispatchChatEvent(cur.doc, "ZiaChat:SnipState", { active: false });
+  }
+
+  function startChatCircleSnip(doc) {
+    cancelChatCircleSnip();
+    if (!doc?.defaultView || doc.defaultView.closed) {
+      return;
+    }
+
+    const overlay = document.createElementNS(XHTML_NS, "div");
+    overlay.id = "zia-snip-overlay";
+
+    const canvas = document.createElementNS(XHTML_NS, "canvas");
+    canvas.id = "zia-snip-canvas";
+
+    const hint = document.createElementNS(XHTML_NS, "div");
+    hint.id = "zia-snip-hint";
+    const hintText = document.createElementNS(XHTML_NS, "span");
+    hintText.textContent = "Circle anything to add to chat";
+    const hintKbd = document.createElementNS(XHTML_NS, "span");
+    hintKbd.className = "zia-snip-hint-kbd";
+    hintKbd.textContent = "Esc";
+    hint.append(hintText, hintKbd);
+
+    overlay.append(canvas, hint);
+    document.documentElement.appendChild(overlay);
+
+    const accentRaw = getComputedStyle(root).getPropertyValue("--zia-chat-accent").trim() || "#7aa2ff";
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let viewW = window.innerWidth;
+    let viewH = window.innerHeight;
+    const syncCanvasSize = () => {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      viewW = window.innerWidth;
+      viewH = window.innerHeight;
+      canvas.width = Math.max(1, Math.round(viewW * dpr));
+      canvas.height = Math.max(1, Math.round(viewH * dpr));
+    };
+    syncCanvasSize();
+    const ctx = canvas.getContext("2d");
+
+    let phase = "idle"; // idle | drawing | morphing | capturing
+    let points = [];
+    let rafId = 0;
+    let disposed = false;
+
+    const roundRectPath = (c, x, y, w, h, r) => {
+      const rad = Math.max(0, Math.min(r, w / 2, h / 2));
+      c.beginPath();
+      c.moveTo(x + rad, y);
+      c.lineTo(x + w - rad, y);
+      c.quadraticCurveTo(x + w, y, x + w, y + rad);
+      c.lineTo(x + w, y + h - rad);
+      c.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+      c.lineTo(x + rad, y + h);
+      c.quadraticCurveTo(x, y + h, x, y + h - rad);
+      c.lineTo(x, y + rad);
+      c.quadraticCurveTo(x, y, x + rad, y);
+      c.closePath();
+    };
+
+    const drawSmoothPath = (c, pts, closeLoop = false) => {
+      if (!pts.length) return;
+      c.beginPath();
+      if (pts.length === 1) {
+        c.arc(pts[0].x, pts[0].y, 1.5, 0, Math.PI * 2);
+        return;
+      }
+      if (closeLoop && pts.length > 2) {
+        const last = pts[pts.length - 1];
+        const first = pts[0];
+        c.moveTo((last.x + first.x) / 2, (last.y + first.y) / 2);
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          const next = pts[(i + 1) % pts.length];
+          c.quadraticCurveTo(p.x, p.y, (p.x + next.x) / 2, (p.y + next.y) / 2);
+        }
+        c.closePath();
+      } else {
+        c.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length - 1; i++) {
+          const mx = (pts[i].x + pts[i + 1].x) / 2;
+          const my = (pts[i].y + pts[i + 1].y) / 2;
+          c.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+        }
+        c.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+      }
+    };
+
+    const drawCornerBrackets = (c, x, y, w, h, r, alpha) => {
+      if (alpha <= 0.01) return;
+      const arm = Math.max(10, Math.min(24, w * 0.22, h * 0.22));
+      const rad = Math.max(4, Math.min(r, arm * 0.72));
+      c.save();
+      c.globalAlpha = alpha;
+      c.strokeStyle = "#ffffff";
+      c.lineWidth = 3;
+      c.lineCap = "round";
+      c.lineJoin = "round";
+      c.shadowColor = accentRaw;
+      c.shadowBlur = 12;
+
+      // Top-left
+      c.beginPath();
+      c.moveTo(x, y + arm);
+      c.lineTo(x, y + rad);
+      c.quadraticCurveTo(x, y, x + rad, y);
+      c.lineTo(x + arm, y);
+      c.stroke();
+
+      // Top-right
+      c.beginPath();
+      c.moveTo(x + w - arm, y);
+      c.lineTo(x + w - rad, y);
+      c.quadraticCurveTo(x + w, y, x + w, y + rad);
+      c.lineTo(x + w, y + arm);
+      c.stroke();
+
+      // Bottom-right
+      c.beginPath();
+      c.moveTo(x + w, y + h - arm);
+      c.lineTo(x + w, y + h - rad);
+      c.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+      c.lineTo(x + w - arm, y + h);
+      c.stroke();
+
+      // Bottom-left
+      c.beginPath();
+      c.moveTo(x + arm, y + h);
+      c.lineTo(x + rad, y + h);
+      c.quadraticCurveTo(x, y + h, x, y + h - rad);
+      c.lineTo(x, y + h - arm);
+      c.stroke();
+      c.restore();
+    };
+
+    const renderDrawingFrame = () => {
+      if (!ctx || disposed) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, viewW, viewH);
+
+      // Subtle translucent scrim over the viewport
+      ctx.fillStyle = "rgba(10, 12, 18, 0.24)";
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      if (points.length < 2) {
+        return;
+      }
+
+      // Outer luminous Circle-to-Search halo
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      drawSmoothPath(ctx, points, false);
+      ctx.strokeStyle = accentRaw;
+      ctx.globalAlpha = 0.52;
+      ctx.lineWidth = 10;
+      ctx.shadowColor = accentRaw;
+      ctx.shadowBlur = 20;
+      ctx.stroke();
+
+      // Mid glow
+      drawSmoothPath(ctx, points, false);
+      ctx.strokeStyle = "#ffffff";
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 5;
+      ctx.shadowColor = "#ffffff";
+      ctx.shadowBlur = 10;
+      ctx.stroke();
+
+      // Crisp bright inner core
+      drawSmoothPath(ctx, points, false);
+      ctx.strokeStyle = "#ffffff";
+      ctx.globalAlpha = 0.96;
+      ctx.lineWidth = 2.6;
+      ctx.shadowBlur = 0;
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    const resampleLoop = (srcPts, count) => {
+      const closed = srcPts.slice();
+      const first = closed[0];
+      const last = closed[closed.length - 1];
+      if (Math.hypot(first.x - last.x, first.y - last.y) > 4) {
+        closed.push({ x: first.x, y: first.y });
+      }
+      const cum = [0];
+      let total = 0;
+      for (let i = 1; i < closed.length; i++) {
+        total += Math.hypot(closed[i].x - closed[i - 1].x, closed[i].y - closed[i - 1].y);
+        cum.push(total);
+      }
+      if (total < 1) {
+        return Array.from({ length: count }, () => ({ x: first.x, y: first.y }));
+      }
+      const out = [];
+      let seg = 0;
+      for (let k = 0; k < count; k++) {
+        const target = (k / count) * total;
+        while (seg < cum.length - 2 && cum[seg + 1] < target) seg++;
+        const segLen = Math.max(1e-6, cum[seg + 1] - cum[seg]);
+        const f = Math.max(0, Math.min(1, (target - cum[seg]) / segLen));
+        out.push({
+          x: closed[seg].x + (closed[seg + 1].x - closed[seg].x) * f,
+          y: closed[seg].y + (closed[seg + 1].y - closed[seg].y) * f,
+        });
+      }
+      return out;
+    };
+
+    const projectToRoundedRect = (px, py, rect, r) => {
+      const cx = rect.x + rect.w / 2;
+      const cy = rect.y + rect.h / 2;
+      const hx = Math.max(1, rect.w / 2);
+      const hy = Math.max(1, rect.h / 2);
+      let dx = px - cx;
+      let dy = py - cy;
+      if (Math.abs(dx) < 1e-4 && Math.abs(dy) < 1e-4) {
+        dx = 1;
+        dy = 0;
+      }
+      const sx = Math.abs(dx) > 1e-6 ? hx / Math.abs(dx) : Infinity;
+      const sy = Math.abs(dy) > 1e-6 ? hy / Math.abs(dy) : Infinity;
+      const s = Math.min(sx, sy);
+      let bx = cx + dx * s;
+      let by = cy + dy * s;
+
+      const innerX = Math.max(0, hx - r);
+      const innerY = Math.max(0, hy - r);
+      const rx = bx - cx;
+      const ry = by - cy;
+      if (Math.abs(rx) > innerX && Math.abs(ry) > innerY && r > 0.5) {
+        const ccx = cx + Math.sign(rx) * innerX;
+        const ccy = cy + Math.sign(ry) * innerY;
+        const vx = bx - ccx;
+        const vy = by - ccy;
+        const vlen = Math.hypot(vx, vy) || 1;
+        bx = ccx + (vx / vlen) * r;
+        by = ccy + (vy / vlen) * r;
+      }
+      return { x: bx, y: by };
+    };
+
+    const computeAngularSweep = (pts, cx, cy) => {
+      let sweep = 0;
+      for (let i = 1; i < pts.length; i++) {
+        const a0 = Math.atan2(pts[i - 1].y - cy, pts[i - 1].x - cx);
+        const a1 = Math.atan2(pts[i].y - cy, pts[i].x - cx);
+        let da = a1 - a0;
+        while (da > Math.PI) da -= Math.PI * 2;
+        while (da < -Math.PI) da += Math.PI * 2;
+        sweep += da;
+      }
+      return Math.abs(sweep);
+    };
+
+    const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+    const easeOutBack = (t) => {
+      const c1 = 1.25;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+    };
+
+    const finishWithRect = async (targetRect) => {
+      if (disposed) return;
+      phase = "capturing";
+      overlay.setAttribute("data-capturing", "true");
+      // Wait 2 animation frames so WebRender composites the hidden overlay before drawSnapshot
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      if (disposed) return;
+
+      const img = await captureWindowRegionPng(targetRect);
+      if (disposed) return;
+
+      cancelChatCircleSnip(doc);
+      if (img?.base64) {
+        dispatchChatEvent(doc, "ZiaChat:AddImage", {
+          name: img.name,
+          mimeType: img.mimeType,
+          base64: img.base64,
+        });
+        dispatchChatEvent(doc, "ZiaChat:Focus", {});
+      }
+    };
+
+    const runMorphToRect = (rawPts) => {
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const p of rawPts) {
+        if (p.x < minX) minX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y > maxY) maxY = p.y;
+      }
+      if (maxX - minX < 14 && maxY - minY < 14) {
+        cancelChatCircleSnip(doc);
+        return;
+      }
+
+      const pad = 8;
+      const rx = Math.max(0, minX - pad);
+      const ry = Math.max(0, minY - pad);
+      const rx2 = Math.min(viewW, maxX + pad);
+      const ry2 = Math.min(viewH, maxY + pad);
+      const rect = {
+        x: rx,
+        y: ry,
+        w: Math.max(24, rx2 - rx),
+        h: Math.max(24, ry2 - ry),
+      };
+      const targetR = Math.min(14, rect.w / 4, rect.h / 4);
+      const cx = rect.x + rect.w / 2;
+      const cy = rect.y + rect.h / 2;
+      const isCircleLike = computeAngularSweep(rawPts, cx, cy) >= 3.2;
+      const sampled = isCircleLike ? resampleLoop(rawPts, 72) : [];
+      const projected = isCircleLike
+        ? sampled.map((p) => projectToRoundedRect(p.x, p.y, rect, targetR))
+        : [];
+
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+      const morphMs = reduced ? 40 : 360;
+      const holdMs = reduced ? 20 : 120;
+      const t0 = performance.now();
+      phase = "morphing";
+
+      const tick = (now) => {
+        if (disposed || !ctx) return;
+        const elapsed = now - t0;
+        const rawT = Math.min(1, elapsed / morphMs);
+        const morphE = easeOutBack(rawT);
+        const smoothE = easeOutCubic(rawT);
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, viewW, viewH);
+
+        // Expanding crystal-clear cutout window inside the dimmed scrim
+        const scaleBox = 0.78 + 0.22 * morphE;
+        const curW = rect.w * scaleBox;
+        const curH = rect.h * scaleBox;
+        const curX = cx - curW / 2;
+        const curY = cy - curH / 2;
+        const startR = Math.min(curW, curH) / 2;
+        const curR = startR + (targetR - startR) * smoothE;
+
+        ctx.save();
+        ctx.fillStyle = `rgba(10, 12, 18, ${(0.24 + 0.24 * smoothE).toFixed(3)})`;
+        ctx.fillRect(0, 0, viewW, viewH);
+        ctx.globalCompositeOperation = "destination-out";
+        roundRectPath(ctx, curX, curY, curW, curH, curR);
+        ctx.fill();
+        ctx.restore();
+
+        // Subtle white-accent shimmer sweep across the expanding rectangle
+        if (rawT > 0.25 && rawT < 0.95) {
+          const sweepP = (rawT - 0.25) / 0.7;
+          ctx.save();
+          roundRectPath(ctx, curX, curY, curW, curH, curR);
+          ctx.clip();
+          const grad = ctx.createLinearGradient(
+            curX - curW * 0.4 + sweepP * curW * 1.8,
+            curY,
+            curX + sweepP * curW * 1.8,
+            curY + curH
+          );
+          grad.addColorStop(0, "rgba(255,255,255,0)");
+          grad.addColorStop(0.5, "rgba(255,255,255,0.18)");
+          grad.addColorStop(1, "rgba(255,255,255,0)");
+          ctx.fillStyle = grad;
+          ctx.fillRect(curX, curY, curW, curH);
+          ctx.restore();
+        }
+
+        if (isCircleLike) {
+          // Morph the hand-drawn circle points smoothly outward into the rounded rectangle
+          const morphed = sampled.map((p, idx) => ({
+            x: p.x + (projected[idx].x - p.x) * morphE,
+            y: p.y + (projected[idx].y - p.y) * morphE,
+          }));
+          const strokeAlpha = Math.max(0, 1 - Math.max(0, (rawT - 0.55) / 0.45));
+          if (strokeAlpha > 0.01) {
+            ctx.save();
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+            drawSmoothPath(ctx, morphed, true);
+            ctx.strokeStyle = accentRaw;
+            ctx.globalAlpha = 0.48 * strokeAlpha;
+            ctx.lineWidth = 8 - 3 * smoothE;
+            ctx.shadowColor = accentRaw;
+            ctx.shadowBlur = 16;
+            ctx.stroke();
+
+            drawSmoothPath(ctx, morphed, true);
+            ctx.strokeStyle = "#ffffff";
+            ctx.globalAlpha = 0.92 * strokeAlpha;
+            ctx.lineWidth = 2.4;
+            ctx.shadowBlur = 0;
+            ctx.stroke();
+            ctx.restore();
+          }
+        } else {
+          // Dissolve partial stroke into the expanding rounded rectangle
+          const strokeAlpha = Math.max(0, 1 - rawT * 1.8);
+          if (strokeAlpha > 0.01) {
+            ctx.save();
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+            drawSmoothPath(ctx, rawPts, false);
+            ctx.strokeStyle = "#ffffff";
+            ctx.globalAlpha = 0.8 * strokeAlpha;
+            ctx.lineWidth = 2.6;
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        // Crisp settled rectangle hairline + Circle-to-Search corner brackets
+        ctx.save();
+        roundRectPath(ctx, curX, curY, curW, curH, curR);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.5)";
+        ctx.globalAlpha = smoothE;
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+        ctx.restore();
+
+        drawCornerBrackets(ctx, curX, curY, curW, curH, curR, Math.min(1, rawT * 1.5));
+
+        if (elapsed < morphMs + holdMs) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          finishWithRect(rect);
+        }
+      };
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const onPointerDown = (event) => {
+      if (phase !== "idle") return;
+      if (event.button !== 0) {
+        event.preventDefault();
+        cancelChatCircleSnip(doc);
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      phase = "drawing";
+      hint.setAttribute("data-hidden", "true");
+      points = [{ x: event.clientX, y: event.clientY }];
+      try {
+        canvas.setPointerCapture(event.pointerId);
+      } catch {}
+      renderDrawingFrame();
+    };
+
+    const onPointerMove = (event) => {
+      if (phase !== "drawing") return;
+      event.preventDefault();
+      const x = event.clientX;
+      const y = event.clientY;
+      const prev = points[points.length - 1];
+      if (!prev || Math.hypot(x - prev.x, y - prev.y) >= 2.5) {
+        points.push({ x, y });
+        if (!rafId) {
+          rafId = requestAnimationFrame(() => {
+            rafId = 0;
+            if (phase === "drawing") {
+              renderDrawingFrame();
+            }
+          });
+        }
+      }
+    };
+
+    const onPointerUp = (event) => {
+      if (phase !== "drawing") return;
+      event.preventDefault();
+      event.stopPropagation();
+      try {
+        canvas.releasePointerCapture(event.pointerId);
+      } catch {}
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      points.push({ x: event.clientX, y: event.clientY });
+      runMorphToRect(points);
+    };
+
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        cancelChatCircleSnip(doc);
+      }
+    };
+
+    const onContextMenu = (event) => {
+      event.preventDefault();
+      cancelChatCircleSnip(doc);
+    };
+
+    const onResize = () => {
+      if (phase === "idle") {
+        syncCanvasSize();
+        renderDrawingFrame();
+      }
+    };
+
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointermove", onPointerMove);
+    canvas.addEventListener("pointerup", onPointerUp);
+    canvas.addEventListener("pointercancel", () => cancelChatCircleSnip(doc));
+    overlay.addEventListener("contextmenu", onContextMenu);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("resize", onResize);
+
+    const cleanup = () => {
+      disposed = true;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("resize", onResize);
+      overlay.remove();
+    };
+
+    activeChatSnip = { doc, overlay, cleanup };
+    dispatchChatEvent(doc, "ZiaChat:SnipState", { active: true });
+    renderDrawingFrame();
+    requestAnimationFrame(() => {
+      if (!disposed) {
+        overlay.setAttribute("data-open", "true");
+      }
+    });
   }
 
   function openZiaChatSplit(initialPrompt = "") {

@@ -168,6 +168,12 @@ export class ZiaChild extends JSWindowActorChild {
     if (message.name === "Zia:GetPageContext") {
       return this.#extractPageContext(message.data?.maxChars);
     }
+    if (message.name === "Zia:GetScrollOffset") {
+      return {
+        x: Number(this.contentWindow?.scrollX) || 0,
+        y: Number(this.contentWindow?.scrollY) || 0,
+      };
+    }
     if (message.name === "Zia:YouTubeLive") {
       // YouTube's player marks a live stream (where it shows its "LIVE"
       // badge in place of the time)

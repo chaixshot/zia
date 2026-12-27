@@ -508,6 +508,30 @@
     updateSendState();
   }
 
+  function addImageBase64({ name = "snip.png", mimeType = "image/png", base64 = "" }) {
+    if (!base64 || !mimeType?.startsWith("image/")) {
+      return;
+    }
+    try {
+      const bin = atob(base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) {
+        bytes[i] = bin.charCodeAt(i);
+      }
+      const blob = new Blob([bytes], { type: mimeType });
+      const objectUrl = URL.createObjectURL(blob);
+      attachedImages.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        name: name || "snip.png",
+        mimeType,
+        base64,
+        objectUrl,
+      });
+      renderAttachments();
+      inputEl.focus();
+    } catch {}
+  }
+
   function addImageFile(file) {
     if (!file || !file.type?.startsWith("image/") || file.size > 15 * 1024 * 1024) {
       return;
@@ -2084,8 +2108,15 @@
   });
 
   visionBtn.addEventListener("click", () => {
-    visionEnabled = !visionEnabled;
-    visionBtn.setAttribute("aria-pressed", String(visionEnabled));
+    closeContextPicker();
+    closeHistoryPopover();
+    if (visionEnabled) {
+      document.dispatchEvent(new CustomEvent("ZiaChat:CancelSnip"));
+    } else {
+      visionEnabled = true;
+      visionBtn.setAttribute("aria-pressed", "true");
+      document.dispatchEvent(new CustomEvent("ZiaChat:StartSnip"));
+    }
   });
 
   sendBtn.addEventListener("click", () => submitPrompt());
@@ -2138,6 +2169,21 @@
   document.addEventListener("ZiaChat:Status", (event) => {
     try {
       applyStatus(JSON.parse(event.detail));
+    } catch {}
+  });
+
+  document.addEventListener("ZiaChat:SnipState", (event) => {
+    try {
+      const payload = JSON.parse(event.detail);
+      visionEnabled = !!payload?.active;
+      visionBtn.setAttribute("aria-pressed", String(visionEnabled));
+    } catch {}
+  });
+
+  document.addEventListener("ZiaChat:AddImage", (event) => {
+    try {
+      const payload = JSON.parse(event.detail);
+      addImageBase64(payload || {});
     } catch {}
   });
 
