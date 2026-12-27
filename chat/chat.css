@@ -997,6 +997,16 @@ body {
   }
 }
 
+.hp-new-wrap {
+  flex: none;
+  padding: 0 6px 5px;
+  border-bottom: 1px solid var(--nt-card-border);
+}
+
+.hp-new-btn {
+  font-weight: 520;
+}
+
 .hp-list {
   flex: 1;
   min-height: 0;
