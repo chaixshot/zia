@@ -5761,6 +5761,16 @@
       if (gBrowser?.selectedTab) {
         gBrowser.selectedTab.ziaUrlbarTouched = true;
       }
+      if (typeof rememberClosedText === "function") {
+        rememberClosedText();
+      }
+      clickedUrlbarAt = Date.now();
+      if (gURLBar) {
+        // Mark this focus as a direct click on the bar (matching UrlbarInput._on_mousedown),
+        // so Zen's default "floating-on-type" behavior expands the bar from the top
+        // instead of treating the click like Ctrl+L and floating it in the center.
+        gURLBar.focusedViaMousedown = true;
+      }
       const cmd = document.getElementById("Browser:OpenLocation");
       if (cmd) {
         cmd.doCommand();

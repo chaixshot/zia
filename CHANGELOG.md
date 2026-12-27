@@ -4,6 +4,12 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.203] — 2026-12-27
+
+### Fixed
+- **Clicked address bar expanding from the top in Zen's default `floating-on-type` mode (`src/js/05b-newtab-page.js`):**
+  - Updated `watchUrlbarWindowDrag`'s `openUrlbar` helper to set `gURLBar.focusedViaMousedown = true` (plus `rememberClosedText()` and `clickedUrlbarAt`) before opening the address bar on click, so Zen treats a direct click on the bar as a click (expanding from the top) instead of `Ctrl+L` (floating in the center of the screen), while still respecting `zen.urlbar.behavior = "float"`.
+
 ## [2.122.202] — 2026-12-27
 
 ### Fixed
