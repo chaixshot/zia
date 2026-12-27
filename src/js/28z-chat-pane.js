@@ -857,6 +857,9 @@
         } else if (typeof refreshPanes === "function") {
           refreshPanes();
         }
+        if (typeof updateTitle === "function") {
+          updateTitle();
+        }
       } catch {}
       if (doc.documentElement?.dataset?.ziaChatReady === "true") {
         const pendingImage = browser ? ZIA_CHAT_PENDING_IMAGES.get(browser) : null;
@@ -889,6 +892,9 @@
         const container = browser?.closest?.(".browserSidebarContainer");
         if (container && typeof updatePaneBar === "function") {
           updatePaneBar(container);
+        }
+        if (typeof updateTitle === "function") {
+          updateTitle();
         }
       } catch {}
     };
@@ -978,9 +984,14 @@
     const onHistoryState = (event) => {
       try {
         const payload = event.detail ? JSON.parse(event.detail) : {};
+        const isOpen = !!payload?.open;
         const bar = browser?.closest?.(".browserSidebarContainer")?.querySelector?.(".zia-pane-bar");
         if (bar) {
-          bar.toggleAttribute("zia-chat-history-open", !!payload?.open);
+          bar.toggleAttribute("zia-chat-history-open", isOpen);
+        }
+        if (browser === gBrowser?.selectedBrowser) {
+          const urlbar = gURLBar?.textbox || document.getElementById("urlbar");
+          urlbar?.toggleAttribute("zia-chat-history-open", isOpen);
         }
       } catch {}
     };

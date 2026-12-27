@@ -1424,7 +1424,7 @@
       return;
     }
     // each a host part and the rest
-    const titleBox = (id) => {
+    const titleBox = (id, withChatCaret = false) => {
       const box = document.createElementNS(XHTML_NS, "div");
       box.id = id;
       for (const part of ["host", "rest"]) {
@@ -1432,16 +1432,66 @@
         span.className = `zia-url-title-${part}`;
         box.append(span);
       }
+      if (withChatCaret) {
+        const caret = document.createElementNS(XHTML_NS, "span");
+        caret.className = "zia-url-chat-caret";
+        caret.setAttribute("aria-hidden", "true");
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("width", "12");
+        svg.setAttribute("height", "12");
+        svg.setAttribute("fill", "none");
+        svg.setAttribute("stroke", "currentColor");
+        svg.setAttribute("stroke-width", "2.1");
+        svg.setAttribute("stroke-linecap", "round");
+        svg.setAttribute("stroke-linejoin", "round");
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", "m6 9 6 6 6-6");
+        svg.append(path);
+        caret.append(svg);
+        box.append(caret);
+
+        const toggleHistoryFromUrlbar = (event) => {
+          const ub = gURLBar?.textbox || document.getElementById("urlbar");
+          if (!ub || ub.getAttribute("zia-chat-urlbar") !== "true" || ub.hasAttribute("breakout-extend")) {
+            return;
+          }
+          if (!event.target?.closest?.(".zia-url-title-host, .zia-url-title-rest, .zia-url-chat-caret")) {
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          const chatDoc = gBrowser?.selectedBrowser?.contentDocument;
+          if (chatDoc?.defaultView && typeof isZiaChat === "function" && isZiaChat(chatDoc.documentURI)) {
+            chatDoc.dispatchEvent(new chatDoc.defaultView.CustomEvent("ZiaChat:ToggleHistory"));
+          }
+        };
+        box.addEventListener("mousedown", (event) => {
+          if (event.button !== 0) return;
+          const ub = gURLBar?.textbox || document.getElementById("urlbar");
+          if (
+            ub?.getAttribute("zia-chat-urlbar") === "true" &&
+            !ub.hasAttribute("breakout-extend") &&
+            event.target?.closest?.(".zia-url-title-host, .zia-url-title-rest, .zia-url-chat-caret")
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        });
+        box.addEventListener("click", toggleHistoryFromUrlbar);
+      }
       inputBox.append(box);
       return box;
     };
-    titleEl = titleBox("zia-url-title");
-    plainEl = titleBox("zia-url-plain");
+    titleEl = titleBox("zia-url-title", true);
+    plainEl = titleBox("zia-url-plain", false);
   }
 
   function showTitle(el, host, rest) {
-    el.firstChild.textContent = host;
-    el.lastChild.textContent = rest;
+    const hostEl = el.querySelector(".zia-url-title-host") || el.firstChild;
+    const restEl = el.querySelector(".zia-url-title-rest") || el.lastChild;
+    if (hostEl) hostEl.textContent = host;
+    if (restEl) restEl.textContent = rest;
   }
 
   const TITLE_ONLY_PREF = "zia.urlbar.title-only";
@@ -1479,6 +1529,8 @@
     const urlbar = gURLBar.textbox || document.getElementById("urlbar");
     if (root.getAttribute("zen-single-toolbar") === "true") {
       urlbar?.removeAttribute("zia-has-title");
+      urlbar?.removeAttribute("zia-chat-urlbar");
+      urlbar?.removeAttribute("zia-chat-history-open");
       return;
     }
     const browser = gBrowser.selectedBrowser;
@@ -1493,6 +1545,18 @@
     }
     const title = (browser?.contentTitle || "").trim();
     const valid = urlbar.getAttribute("pageproxystate") === "valid";
+
+    // Zia Chat reads as "Chat / <title> v" even when dragged out of split view into its own tab.
+    if (typeof isZiaChat === "function" && isZiaChat(uri)) {
+      const restText = ` / ${title || "New Chat"}`;
+      showTitle(titleEl, "Chat", restText);
+      showTitle(plainEl, "Chat", restText);
+      urlbar.setAttribute("zia-has-title", "true");
+      urlbar.setAttribute("zia-chat-urlbar", "true");
+      return;
+    }
+    urlbar.removeAttribute("zia-chat-urlbar");
+    urlbar.removeAttribute("zia-chat-history-open");
 
     // Multiview reads as a browser feature ("Multiview · 3"), not a website.
     if (valid && isMultiviewURI(uri)) {
@@ -36958,6 +37022,9 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
         } else if (typeof refreshPanes === "function") {
           refreshPanes();
         }
+        if (typeof updateTitle === "function") {
+          updateTitle();
+        }
       } catch {}
       if (doc.documentElement?.dataset?.ziaChatReady === "true") {
         const pendingImage = browser ? ZIA_CHAT_PENDING_IMAGES.get(browser) : null;
@@ -36990,6 +37057,9 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
         const container = browser?.closest?.(".browserSidebarContainer");
         if (container && typeof updatePaneBar === "function") {
           updatePaneBar(container);
+        }
+        if (typeof updateTitle === "function") {
+          updateTitle();
         }
       } catch {}
     };
@@ -37079,9 +37149,14 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     const onHistoryState = (event) => {
       try {
         const payload = event.detail ? JSON.parse(event.detail) : {};
+        const isOpen = !!payload?.open;
         const bar = browser?.closest?.(".browserSidebarContainer")?.querySelector?.(".zia-pane-bar");
         if (bar) {
-          bar.toggleAttribute("zia-chat-history-open", !!payload?.open);
+          bar.toggleAttribute("zia-chat-history-open", isOpen);
+        }
+        if (browser === gBrowser?.selectedBrowser) {
+          const urlbar = gURLBar?.textbox || document.getElementById("urlbar");
+          urlbar?.toggleAttribute("zia-chat-history-open", isOpen);
         }
       } catch {}
     };

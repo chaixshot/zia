@@ -13271,6 +13271,54 @@ zen-workspace-creation {
   font-weight: 580;
 }
 
+/* Standalone Chat tab (dragged out of split view): keep "Chat / <title> v" in the main #urlbar */
+#zia-url-title .zia-url-chat-caret {
+  display: none;
+}
+
+:root:not(#zia-none):not([zen-single-toolbar="true"]) #urlbar[zia-chat-urlbar="true"]:not([focused]):not([breakout-extend]) {
+  & #zia-url-title {
+    visibility: visible !important;
+  }
+
+  & #zia-url-plain {
+    visibility: hidden !important;
+  }
+
+  & #zia-url-title .zia-url-title-host {
+    flex: none !important;
+    font-weight: 580 !important;
+    pointer-events: auto !important;
+    cursor: pointer !important;
+  }
+
+  & #zia-url-title .zia-url-title-rest {
+    pointer-events: auto !important;
+    cursor: pointer !important;
+  }
+
+  & #zia-url-title .zia-url-chat-caret {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    margin-inline-start: 4px;
+    opacity: 0.54;
+    pointer-events: auto !important;
+    cursor: pointer !important;
+    transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), opacity 140ms ease;
+  }
+
+  &:hover #zia-url-title .zia-url-chat-caret {
+    opacity: 0.88;
+  }
+}
+
+:root:not(#zia-none):not([zen-single-toolbar="true"]) #urlbar[zia-chat-urlbar="true"][zia-chat-history-open="true"]:not([focused]):not([breakout-extend]) #zia-url-title .zia-url-chat-caret {
+  transform: rotate(180deg);
+  opacity: 0.92;
+}
+
 .browserContainer:has(> .zia-pane-bar[zia-chat-pane="true"]) > .browserStack {
   margin-top: 0 !important;
   margin-bottom: 0 !important;
