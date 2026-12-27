@@ -79,6 +79,8 @@
   let shortcutsSig = "";
   let searchEngineName = "";
   let searchSuggestionsEnabled = true;
+  let askUsesChat = false;
+  let morphInFlight = false;
   let sweepEnabled = true;
   let logoGlowMode = "full"; // "full" | "cursor"
   let siteButtonStyle = "solid"; // "minimal" | "solid"
@@ -717,6 +719,9 @@
     if (typeof theme.searchSuggestions === "boolean") {
       searchSuggestionsEnabled = theme.searchSuggestions;
     }
+    if (typeof theme.askUsesChat === "boolean") {
+      askUsesChat = theme.askUsesChat;
+    }
     if (typeof theme.backdropOpacity === "number" && Number.isFinite(theme.backdropOpacity)) {
       root.style.setProperty("--nt-backdrop-opacity", String(theme.backdropOpacity));
     }
@@ -768,6 +773,9 @@
     }
     if (typeof settings.suggestSearches === "boolean") {
       searchSuggestionsEnabled = settings.suggestSearches;
+    }
+    if (typeof settings.askUsesChat === "boolean") {
+      askUsesChat = settings.askUsesChat;
     }
     if (settingsScrim) {
       for (const sw of settingsScrim.querySelectorAll("[data-setting-switch]")) {
@@ -2058,11 +2066,257 @@
     });
   }
 
+  function buildMorphComposerRow() {
+    const row = document.createElement("div");
+    row.className = "morph-composer-row";
+    row.setAttribute("aria-hidden", "true");
+
+    const ph = document.createElement("span");
+    ph.className = "morph-composer-placeholder";
+    ph.textContent = "Ask anything...";
+
+    const actions = document.createElement("div");
+    actions.className = "morph-composer-actions";
+
+    const makeIcon = (paths) => {
+      const wrap = document.createElement("span");
+      wrap.className = "morph-icon-btn";
+      const svg = document.createElementNS(SVG_NS, "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("width", "15");
+      svg.setAttribute("height", "15");
+      svg.setAttribute("fill", "none");
+      svg.setAttribute("stroke", "currentColor");
+      svg.setAttribute("stroke-width", "1.9");
+      svg.setAttribute("stroke-linecap", "round");
+      svg.setAttribute("stroke-linejoin", "round");
+      for (const d of paths) {
+        const p = document.createElementNS(SVG_NS, "path");
+        p.setAttribute("d", d);
+        svg.append(p);
+      }
+      wrap.append(svg);
+      return wrap;
+    };
+
+    const plusBtn = makeIcon(["M12 5v14", "M5 12h14"]);
+    const snipBtn = makeIcon([
+      "M5 3a2 2 0 0 0-2 2",
+      "M19 3a2 2 0 0 1 2 2",
+      "M21 19a2 2 0 0 1-2 2",
+      "M5 21a2 2 0 0 1-2-2",
+      "M9 3h1",
+      "M9 21h1",
+      "M14 3h1",
+      "M14 21h1",
+      "M3 9v1",
+      "M21 9v1",
+      "M3 14v1",
+      "M21 14v1",
+    ]);
+
+    const stopBtn = document.createElement("span");
+    stopBtn.className = "morph-stop-btn";
+    const stopSvg = document.createElementNS(SVG_NS, "svg");
+    stopSvg.setAttribute("viewBox", "0 0 24 24");
+    stopSvg.setAttribute("width", "13");
+    stopSvg.setAttribute("height", "13");
+    stopSvg.setAttribute("fill", "currentColor");
+    const stopRect = document.createElementNS(SVG_NS, "rect");
+    stopRect.setAttribute("x", "6");
+    stopRect.setAttribute("y", "6");
+    stopRect.setAttribute("width", "12");
+    stopRect.setAttribute("height", "12");
+    stopRect.setAttribute("rx", "2.5");
+    stopSvg.append(stopRect);
+    stopBtn.append(stopSvg);
+
+    actions.append(plusBtn, snipBtn, stopBtn);
+    row.append(ph, actions);
+    return row;
+  }
+
+  async function startAskChatMorph(queryText, imageObj = null, newTab = false) {
+    if (morphInFlight) {
+      return true;
+    }
+    const cleanQuery = typeof queryText === "string" ? queryText.trim() : "";
+    if (!cleanQuery && !imageObj) {
+      return false;
+    }
+    const imagePayload = imageObj?.base64
+      ? {
+          name: imageObj.name || "image.png",
+          mimeType: imageObj.mimeType || "image/png",
+          base64: imageObj.base64,
+        }
+      : null;
+
+    morphInFlight = true;
+    const prep = await request("prepareChatHandoff", {
+      query: cleanQuery,
+      image: imagePayload,
+      newTab: !!newTab,
+    });
+    if (!prep?.ok) {
+      morphInFlight = false;
+      return false;
+    }
+    if (prep.openedInNewTab) {
+      morphInFlight = false;
+      return true;
+    }
+
+    stopComposerSweep();
+    request("urlbarCancel");
+    request("stopSearchSuggestions");
+    input.blur();
+
+    const reduced = !!window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (reduced) {
+      const committed = await request("commitChatHandoff", { handoffId: prep.handoffId });
+      if (!committed?.ok) {
+        morphInFlight = false;
+      }
+      return true;
+    }
+
+    // Measure exact start rect of the searchbox card before detaching into fixed FLIP layer
+    const startRect = composer.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const sidePad = Math.max(16, Math.min(34, vw * 0.045));
+    const targetW = Math.min(736, Math.max(200, vw - 2 * sidePad));
+    const targetH = 54; // 52px .composer-row + 2px borders in chat/chat.css
+    const targetLeft = (vw - targetW) / 2;
+    const targetTop = vh - 16 - targetH;
+
+    // Build emerging user pill + 3-dot thinking bubble aligned 1:1 with chat/chat.css
+    const stage = document.createElement("div");
+    stage.className = "morph-chat-stage";
+    stage.setAttribute("aria-hidden", "true");
+
+    const feed = document.createElement("div");
+    feed.className = "morph-chat-feed";
+    const turn = document.createElement("div");
+    turn.className = "morph-chat-turn";
+
+    const userWrap = document.createElement("div");
+    userWrap.className = "morph-user-wrap";
+    if (imageObj?.dataUrl) {
+      const imgGrid = document.createElement("div");
+      imgGrid.className = "morph-user-images";
+      const im = document.createElement("img");
+      im.src = imageObj.dataUrl;
+      im.alt = "";
+      imgGrid.append(im);
+      userWrap.append(imgGrid);
+    }
+    if (cleanQuery) {
+      const bubble = document.createElement("div");
+      bubble.className = "morph-user-bubble";
+      bubble.textContent = cleanQuery;
+      userWrap.append(bubble);
+    }
+    const metaSpacer = document.createElement("div");
+    metaSpacer.className = "morph-user-meta-spacer";
+    userWrap.append(metaSpacer);
+
+    const asstWrap = document.createElement("div");
+    asstWrap.className = "morph-assistant-wrap";
+    const thinkBubble = document.createElement("div");
+    thinkBubble.className = "morph-thinking-bubble";
+    for (let i = 0; i < 3; i++) {
+      const dot = document.createElement("span");
+      dot.className = "morph-thinking-dot";
+      thinkBubble.append(dot);
+    }
+    asstWrap.append(thinkBubble);
+
+    turn.append(userWrap, asstWrap);
+    feed.append(turn);
+    stage.append(feed);
+    document.body.append(stage);
+
+    const morphRow = buildMorphComposerRow();
+    composer.append(morphRow);
+
+    // Reparent composer out of `.center` (which has `transform: translateY(-2.5vh)` and
+    // would otherwise trap `position: fixed` inside its transformed containing block).
+    const composerOriginParent = composer.parentNode;
+    document.body.append(composer);
+
+    // Pin composer at its exact starting rect before enabling transition
+    composer.style.position = "fixed";
+    composer.style.left = `${startRect.left}px`;
+    composer.style.top = `${startRect.top}px`;
+    composer.style.width = `${startRect.width}px`;
+    composer.style.height = `${startRect.height}px`;
+    composer.style.right = "auto";
+    composer.style.margin = "0";
+    composer.style.zIndex = "20";
+    // Force layout flush so the transition starts cleanly from startRect
+    void composer.offsetHeight;
+
+    document.body.classList.add("is-morphing-chat");
+    composer.classList.add("is-morphing");
+
+    const MORPH_MS = 285;
+    requestAnimationFrame(() => {
+      composer.classList.add("is-morphing-go");
+      composer.style.left = `${targetLeft}px`;
+      composer.style.top = `${targetTop}px`;
+      composer.style.width = `${targetW}px`;
+      composer.style.height = `${targetH}px`;
+      composer.style.backgroundColor = "var(--nt-card-bg)";
+      composer.style.borderColor = "var(--nt-card-border)";
+      stage.classList.add("is-active");
+    });
+
+    const restoreAfterAbort = () => {
+      morphInFlight = false;
+      document.body.classList.remove("is-morphing-chat");
+      composer.classList.remove("is-morphing", "is-morphing-go");
+      composer.removeAttribute("style");
+      morphRow.remove();
+      if (composerOriginParent && composer.parentNode !== composerOriginParent) {
+        composerOriginParent.append(composer);
+      }
+      stage.remove();
+    };
+
+    setTimeout(async () => {
+      const committed = await request("commitChatHandoff", { handoffId: prep.handoffId });
+      if (!committed?.ok) {
+        restoreAfterAbort();
+      }
+    }, MORPH_MS);
+
+    return true;
+  }
+
   function activateItem(item, newTab = false, rowEl = null) {
-    if (!item) {
+    if (!item || morphInFlight) {
       return;
     }
     if ((item.kind === "lens" || item.kind === "image-ask") && attachedImage) {
+      if (item.kind === "image-ask" && askUsesChat) {
+        const imgSnap = attachedImage;
+        const qSnap = input.value.trim();
+        startAskChatMorph(qSnap, imgSnap, newTab).then((handled) => {
+          if (!handled && imgSnap) {
+            request("imageSearch", {
+              name: imgSnap.name,
+              mimeType: imgSnap.mimeType,
+              base64: imgSnap.base64,
+              query: qSnap,
+              mode: "ask",
+              newTab,
+            });
+          }
+        });
+        return;
+      }
       request("imageSearch", {
         name: attachedImage.name,
         mimeType: attachedImage.mimeType,
@@ -2070,6 +2324,15 @@
         query: input.value.trim(),
         mode: item.kind === "image-ask" ? "ask" : "lens",
         newTab,
+      });
+      return;
+    }
+    if (item.kind === "ask" && askUsesChat) {
+      const qSnap = (item.query || item.title || input.value).trim();
+      startAskChatMorph(qSnap, null, newTab).then((handled) => {
+        if (!handled && item.url) {
+          request("navigate", { url: item.url, newTab });
+        }
       });
       return;
     }
@@ -2106,8 +2369,28 @@
   }
 
   function submitCurrent(newTab = false) {
+    if (morphInFlight) {
+      return;
+    }
     if (attachedImage) {
       const mode = items[selectedIndex]?.kind === "image-ask" ? "ask" : "lens";
+      if (mode === "ask" && askUsesChat) {
+        const imgSnap = attachedImage;
+        const qSnap = input.value.trim();
+        startAskChatMorph(qSnap, imgSnap, newTab).then((handled) => {
+          if (!handled && imgSnap) {
+            request("imageSearch", {
+              name: imgSnap.name,
+              mimeType: imgSnap.mimeType,
+              base64: imgSnap.base64,
+              query: qSnap,
+              mode: "ask",
+              newTab,
+            });
+          }
+        });
+        return;
+      }
       request("imageSearch", {
         name: attachedImage.name,
         mimeType: attachedImage.mimeType,

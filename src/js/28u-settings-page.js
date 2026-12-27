@@ -168,6 +168,7 @@
     "extensions.downloads.openai_compat_model": ["Endpoint model", ""],
     "extensions.downloads.enable_debug": ["Renaming log", ""],
     "zia.chat.provider": ["Chat coding agent", "Choose Claude Code, Codex, Antigravity, or OpenCode. Set to \"Not set\" to run the first-time picker again."],
+    "zia.chat.newtab-ask": ["New Tab Ask uses Zia Chat", "Morphs the New Tab into Zia Chat when you pick Ask (including with an attached image). Off: opens Google AI Mode."],
     "zia.chat.model": ["Chat model", "Leave blank to use your chosen agent's default model."],
     "zia.chat.sandbox-dir": ["Chat sandbox folder", "Restricts the chat agent to one folder. Blank uses your profile's zia-chat-sandbox folder."],
     "zia.chat.claude-path": ["Claude Code binary path", "Optional override if claude isn't on PATH."],

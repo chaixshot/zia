@@ -31,6 +31,8 @@
   --nt-send-ink: rgba(255, 255, 255, 0.46);
   --nt-send-ready-bg: rgba(255, 255, 255, 0.88);
   --nt-send-ready-ink: #1a1b20;
+  --chat-user-bg: color-mix(in srgb, var(--nt-accent) 44%, color-mix(in srgb, var(--nt-card-bg) 82%, #18161a));
+  --chat-user-ink: #ffffff;
 
   --nt-row-hover: rgba(255, 255, 255, 0.065);
   --nt-row-active: rgba(255, 255, 255, 0.115);
@@ -87,6 +89,8 @@
   --nt-send-ink: rgba(20, 24, 34, 0.42);
   --nt-send-ready-bg: rgba(20, 24, 34, 0.88);
   --nt-send-ready-ink: #ffffff;
+  --chat-user-bg: color-mix(in srgb, var(--nt-accent) 72%, #24262e);
+  --chat-user-ink: #ffffff;
 
   --nt-row-hover: rgba(20, 24, 34, 0.045);
   --nt-row-active: rgba(20, 24, 34, 0.08);
@@ -1867,5 +1871,269 @@ body {
   .shortcut-monogram {
     width: 34px;
     height: 34px;
+  }
+}
+
+/* ---------- Dia-style New Tab -> Zia Chat FLIP morph ---------- */
+body.is-morphing-chat .backdrop-seam {
+  opacity: 0;
+  transition: opacity 220ms ease-out;
+}
+
+body.is-morphing-chat .emblem-wrap {
+  opacity: 0;
+  transform: translateY(-14px) scale(0.92);
+  pointer-events: none;
+  transition:
+    opacity 150ms ease-out,
+    transform 210ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+body.is-morphing-chat .shortcuts {
+  opacity: 0;
+  transform: translateY(14px);
+  pointer-events: none;
+  transition:
+    opacity 140ms ease-out,
+    transform 190ms ease-out;
+}
+
+.composer.is-morphing {
+  overflow: hidden;
+  pointer-events: none;
+  transition:
+    top 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    left 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 220ms ease-out,
+    border-color 220ms ease-out;
+}
+
+.composer.is-morphing .composer-main,
+.composer.is-morphing .attachments,
+.composer.is-morphing .results-wrap,
+.composer.is-morphing .composer-bar {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 110ms ease-out;
+}
+
+.morph-composer-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px 11px 18px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 165ms ease-out 75ms;
+}
+
+.composer.is-morphing.is-morphing-go .morph-composer-row {
+  opacity: 1;
+}
+
+.morph-composer-placeholder {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 450;
+  line-height: 21px;
+  letter-spacing: -0.008em;
+  color: var(--nt-text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.morph-composer-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.morph-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  color: var(--nt-text-dim);
+  display: grid;
+  place-items: center;
+}
+
+.morph-stop-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: var(--nt-send-ready-bg);
+  color: var(--nt-send-ready-ink);
+  display: grid;
+  place-items: center;
+}
+
+/* Emerging user message pill + 3-dot thinking bubble aligned 1:1 with chat/chat.css */
+.morph-chat-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  padding-top: 38px;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.morph-chat-feed {
+  flex: 1;
+  min-height: 0;
+  padding: 28px clamp(26px, 8%, 58px) 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.morph-chat-turn {
+  width: 100%;
+  max-width: 660px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.morph-user-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  opacity: 0;
+  transform: translateY(26px) scale(0.97);
+  transition:
+    transform 245ms cubic-bezier(0.16, 1, 0.3, 1) 25ms,
+    opacity 185ms ease-out 25ms;
+}
+
+.morph-chat-stage.is-active .morph-user-wrap {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.morph-user-images {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: min(82%, 440px);
+}
+
+.morph-user-images img {
+  max-width: 150px;
+  max-height: 120px;
+  border-radius: 12px;
+  object-fit: cover;
+  border: 1px solid var(--nt-card-border);
+  display: block;
+}
+
+.morph-user-bubble {
+  max-width: min(82%, 460px);
+  padding: 12px 19px;
+  border-radius: 22px;
+  background: var(--chat-user-bg);
+  color: var(--chat-user-ink);
+  font-size: 14.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.morph-user-meta-spacer {
+  height: 22px;
+  flex: none;
+}
+
+.morph-assistant-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 165ms ease-out 95ms,
+    transform 185ms cubic-bezier(0.16, 1, 0.3, 1) 95ms;
+}
+
+.morph-chat-stage.is-active .morph-assistant-wrap {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.morph-thinking-bubble {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 15px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--nt-card-bg) 88%, #2a2a2e);
+  border: 1px solid color-mix(in srgb, var(--nt-accent) 22%, var(--nt-card-border));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 2px 8px rgba(0, 0, 0, 0.16);
+}
+
+:root[data-theme="light"] .morph-thinking-bubble {
+  background: rgba(255, 255, 255, 0.82);
+  border-color: color-mix(in srgb, var(--nt-accent) 24%, rgba(20, 24, 34, 0.1));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 2px 8px rgba(15, 20, 30, 0.07);
+}
+
+.morph-thinking-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 35% 30%,
+    color-mix(in srgb, var(--nt-accent) 42%, #ffffff),
+    color-mix(in srgb, var(--nt-accent) 88%, #d69bb0)
+  );
+  animation: nt-think-dot 1.25s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.morph-thinking-dot:nth-child(2) {
+  animation-delay: 150ms;
+}
+
+.morph-thinking-dot:nth-child(3) {
+  animation-delay: 300ms;
+}
+
+@keyframes nt-think-dot {
+  0%, 60%, 100% {
+    transform: translateY(0) scale(0.94);
+    opacity: 0.65;
+  }
+  30% {
+    transform: translateY(-4px) scale(1.06);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .morph-thinking-dot,
+  .composer.is-morphing,
+  .morph-user-wrap,
+  .morph-assistant-wrap,
+  .morph-composer-row {
+    animation: none !important;
+    transition: none !important;
   }
 }

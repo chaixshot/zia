@@ -1564,7 +1564,7 @@
     };
   }
 
-  function appendTurn(promptText, images, tabsForTurn, hadVision) {
+  function appendTurn(promptText, images, tabsForTurn, hadVision, opts = {}) {
     const isFirst = messages.length === 0;
     const now = Date.now();
     const record = {
@@ -1586,6 +1586,8 @@
     messages.push(record);
 
     if (isFirst) {
+      if (setupEl) setupEl.hidden = true;
+      if (composerDockEl) composerDockEl.hidden = false;
       emptyEl.hidden = true;
       feedEl.hidden = false;
       inputEl.placeholder = "Ask anything...";
@@ -1598,6 +1600,9 @@
     }
 
     const dom = buildTurnElement({ promptText, images, tabs: tabsForTurn, pending: true, ts: now, record });
+    if (opts?.instant) {
+      dom.turn.classList.add("is-handoff");
+    }
     const requestId = `req-${Date.now().toString(36)}-${++reqSeq}`;
     const turnState = {
       requestId,
@@ -2854,7 +2859,43 @@
     } catch {}
   });
 
-  document.addEventListener("ZiaChat:Focus", () => {
+  document.addEventListener("ZiaChat:HandoffSubmit", (event) => {
+    try {
+      const payload = JSON.parse(event.detail);
+      const text = typeof payload?.text === "string" ? payload.text.trim() : "";
+      const imgs = [];
+      if (payload?.image?.base64 && /^image\/[a-z0-9.+-]+$/i.test(payload.image.mimeType || "")) {
+        const dataUrl = `data:${payload.image.mimeType};base64,${payload.image.base64}`;
+        imgs.push({
+          id: `img-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+          name: String(payload.image.name || "image.png").slice(0, 120),
+          mimeType: payload.image.mimeType,
+          base64: payload.image.base64,
+          objectUrl: dataUrl,
+        });
+      }
+      if (!text && !imgs.length) {
+        return;
+      }
+      sweepPlayed = true;
+      stopComposerSweep();
+      closeContextPicker();
+      closeHistoryPopover();
+      appendTurn(text, imgs, [], false, { instant: true });
+    } catch {}
+  });
+
+  document.addEventListener("ZiaChat:Focus", (event) => {
+    let skipSweep = false;
+    try {
+      if (event?.detail) {
+        skipSweep = !!JSON.parse(event.detail)?.skipSweep;
+      }
+    } catch {}
+    if (skipSweep) {
+      sweepPlayed = true;
+      stopComposerSweep();
+    }
     inputEl.focus();
     if (!sweepPlayed && document.visibilityState === "visible") {
       requestAnimationFrame(() => playComposerSweep());

@@ -1187,6 +1187,7 @@
     theme.logoGlow = settings.logoGlow;
     theme.siteButtonStyle = settings.siteButtonStyle;
     theme.searchSuggestions = settings.suggestSearches;
+    theme.askUsesChat = settings.askUsesChat;
     return theme;
   }
 
@@ -1195,6 +1196,20 @@
   const ZIA_NEWTAB_LOGO_GLOW_PREF = "zia.newtab.logo-glow";
   const ZIA_NEWTAB_SITE_BTN_STYLE_PREF = "zia.newtab.site-button-style";
   const ZIA_NEWTAB_SHOW_SHORTCUTS_PREF = "zia.newtab.show-shortcuts";
+  const ZIA_CHAT_PROVIDER_PREF = "zia.chat.provider";
+  const ZIA_CHAT_NEWTAB_ASK_PREF = "zia.chat.newtab-ask";
+
+  function shouldNewTabAskUseChat() {
+    try {
+      const provider = Services.prefs.getStringPref(ZIA_CHAT_PROVIDER_PREF, "").trim();
+      if (!provider) {
+        return false;
+      }
+      return Services.prefs.getBoolPref(ZIA_CHAT_NEWTAB_ASK_PREF, true);
+    } catch {
+      return false;
+    }
+  }
 
   function readNewTabSettings(lightOverride = null) {
     const light = typeof lightOverride === "boolean" ? lightOverride : root.hasAttribute("zia-light");
@@ -1230,6 +1245,7 @@
       suggestHistory: searchPrefs.history,
       autoFill: searchPrefs.autoFill,
       suggestRecent: searchPrefs.recentSearches,
+      askUsesChat: shouldNewTabAskUseChat(),
     };
   }
 
@@ -2902,6 +2918,23 @@
         respondToNewTab(doc, id, { ok: true });
       } else if (type === "imageSearch") {
         respondToNewTab(doc, id, { ok: imageSearchFromNewTab(doc, payload, !!payload.newTab) });
+      } else if (type === "prepareChatHandoff") {
+        const res =
+          typeof prepareNewTabChatHandoff === "function"
+            ? prepareNewTabChatHandoff(doc, payload)
+            : { ok: false };
+        respondToNewTab(doc, id, res);
+      } else if (type === "commitChatHandoff") {
+        const res =
+          typeof commitNewTabChatHandoff === "function"
+            ? commitNewTabChatHandoff(doc, payload)
+            : { ok: false };
+        respondToNewTab(doc, id, res);
+      } else if (type === "cancelChatHandoff") {
+        if (typeof cancelNewTabChatHandoff === "function") {
+          cancelNewTabChatHandoff(payload?.handoffId, doc);
+        }
+        respondToNewTab(doc, id, { ok: true });
       } else if (type === "switchToTab") {
         respondToNewTab(doc, id, { ok: switchToTabFromNewTab(payload.tabKey, payload.browserId) });
       }
@@ -2909,6 +2942,9 @@
 
     const detachWindowDrag = attachNewTabWindowDrag(doc);
     const detach = () => {
+      if (typeof cancelNewTabChatHandoff === "function") {
+        cancelNewTabChatHandoff(null, doc);
+      }
       destroyNewTabUrlbarSession(doc);
       stopNewTabSearchSuggestions(doc);
       ZIA_NEWTAB_SUGGEST_CTRLS.delete(doc);
@@ -3342,6 +3378,8 @@
         "browser.urlbar.suggest.history",
         "browser.urlbar.autoFill",
         "browser.urlbar.suggest.recentsearches",
+        ZIA_CHAT_PROVIDER_PREF,
+        ZIA_CHAT_NEWTAB_ASK_PREF,
       ],
       () => {
         if (ZIA_NEWTAB_DOCS.size) {

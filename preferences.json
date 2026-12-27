@@ -1595,6 +1595,20 @@
     ]
   },
   {
+    "type": "checkbox",
+    "label": "Use Zia Chat for New Tab Ask (off: open Google AI Mode)",
+    "property": "zia.chat.newtab-ask",
+    "defaultValue": true,
+    "conditions": [
+      {
+        "not": {
+          "property": "zia.chat.provider",
+          "value": ""
+        }
+      }
+    ]
+  },
+  {
     "type": "string",
     "label": "Model override (leave blank for the agent's default)",
     "property": "zia.chat.model",

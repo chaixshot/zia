@@ -4,6 +4,13 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.200] — 2026-12-27
+
+### Added
+- **Dia-style New Tab Ask → Zia Chat FLIP morph (`newtab/`, `chat/`, `src/js/05b-newtab-page.js`, `src/js/28z-chat-pane.js`, `src/js/03-address-bar.js`, `preferences.json`, `src/js/28u-settings-page.js`):**
+  - When a coding agent is connected (`zia.chat.provider` set) and **New Tab Ask uses Zia Chat** (`zia.chat.newtab-ask`, default on) is enabled, choosing **Ask** in the New Tab searchbox (including with an attached image) morphs the New Tab into Zia Chat: the emblem and shortcuts fade away, the searchbox FLIP-glides to the bottom composer dock (`736px × 54px`, 0px delta), the user message pill and thinking bubble emerge at the top of the reading column, and the preloaded Chat `<browser>` starts answering immediately on Frame 0 before swapping seamlessly into the same tab slot.
+  - Before any agent is connected, **Ask** retains the existing Google AI Mode behavior by default; users can also restore Google AI Mode at any time via **Zia Settings → AI Chat → New Tab Ask uses Zia Chat**.
+
 ## [2.122.199] — 2026-12-27
 
 ### Improved

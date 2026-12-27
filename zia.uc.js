@@ -1548,7 +1548,8 @@
 
     // Zia Chat reads as "Chat / <title> v" even when dragged out of split view into its own tab.
     if (typeof isZiaChat === "function" && isZiaChat(uri)) {
-      const restText = ` / ${title || "New Chat"}`;
+      const chatTitle = title || (browser?.contentDocument?.title || "").trim();
+      const restText = ` / ${chatTitle || "New Chat"}`;
       showTitle(titleEl, "Chat", restText);
       showTitle(plainEl, "Chat", restText);
       urlbar.setAttribute("zia-has-title", "true");
@@ -4300,6 +4301,7 @@
     theme.logoGlow = settings.logoGlow;
     theme.siteButtonStyle = settings.siteButtonStyle;
     theme.searchSuggestions = settings.suggestSearches;
+    theme.askUsesChat = settings.askUsesChat;
     return theme;
   }
 
@@ -4308,6 +4310,20 @@
   const ZIA_NEWTAB_LOGO_GLOW_PREF = "zia.newtab.logo-glow";
   const ZIA_NEWTAB_SITE_BTN_STYLE_PREF = "zia.newtab.site-button-style";
   const ZIA_NEWTAB_SHOW_SHORTCUTS_PREF = "zia.newtab.show-shortcuts";
+  const ZIA_CHAT_PROVIDER_PREF = "zia.chat.provider";
+  const ZIA_CHAT_NEWTAB_ASK_PREF = "zia.chat.newtab-ask";
+
+  function shouldNewTabAskUseChat() {
+    try {
+      const provider = Services.prefs.getStringPref(ZIA_CHAT_PROVIDER_PREF, "").trim();
+      if (!provider) {
+        return false;
+      }
+      return Services.prefs.getBoolPref(ZIA_CHAT_NEWTAB_ASK_PREF, true);
+    } catch {
+      return false;
+    }
+  }
 
   function readNewTabSettings(lightOverride = null) {
     const light = typeof lightOverride === "boolean" ? lightOverride : root.hasAttribute("zia-light");
@@ -4343,6 +4359,7 @@
       suggestHistory: searchPrefs.history,
       autoFill: searchPrefs.autoFill,
       suggestRecent: searchPrefs.recentSearches,
+      askUsesChat: shouldNewTabAskUseChat(),
     };
   }
 
@@ -6015,6 +6032,23 @@
         respondToNewTab(doc, id, { ok: true });
       } else if (type === "imageSearch") {
         respondToNewTab(doc, id, { ok: imageSearchFromNewTab(doc, payload, !!payload.newTab) });
+      } else if (type === "prepareChatHandoff") {
+        const res =
+          typeof prepareNewTabChatHandoff === "function"
+            ? prepareNewTabChatHandoff(doc, payload)
+            : { ok: false };
+        respondToNewTab(doc, id, res);
+      } else if (type === "commitChatHandoff") {
+        const res =
+          typeof commitNewTabChatHandoff === "function"
+            ? commitNewTabChatHandoff(doc, payload)
+            : { ok: false };
+        respondToNewTab(doc, id, res);
+      } else if (type === "cancelChatHandoff") {
+        if (typeof cancelNewTabChatHandoff === "function") {
+          cancelNewTabChatHandoff(payload?.handoffId, doc);
+        }
+        respondToNewTab(doc, id, { ok: true });
       } else if (type === "switchToTab") {
         respondToNewTab(doc, id, { ok: switchToTabFromNewTab(payload.tabKey, payload.browserId) });
       }
@@ -6022,6 +6056,9 @@
 
     const detachWindowDrag = attachNewTabWindowDrag(doc);
     const detach = () => {
+      if (typeof cancelNewTabChatHandoff === "function") {
+        cancelNewTabChatHandoff(null, doc);
+      }
       destroyNewTabUrlbarSession(doc);
       stopNewTabSearchSuggestions(doc);
       ZIA_NEWTAB_SUGGEST_CTRLS.delete(doc);
@@ -6455,6 +6492,8 @@
         "browser.urlbar.suggest.history",
         "browser.urlbar.autoFill",
         "browser.urlbar.suggest.recentsearches",
+        ZIA_CHAT_PROVIDER_PREF,
+        ZIA_CHAT_NEWTAB_ASK_PREF,
       ],
       () => {
         if (ZIA_NEWTAB_DOCS.size) {
@@ -35693,6 +35732,7 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     "extensions.downloads.openai_compat_model": ["Endpoint model", ""],
     "extensions.downloads.enable_debug": ["Renaming log", ""],
     "zia.chat.provider": ["Chat coding agent", "Choose Claude Code, Codex, Antigravity, or OpenCode. Set to \"Not set\" to run the first-time picker again."],
+    "zia.chat.newtab-ask": ["New Tab Ask uses Zia Chat", "Morphs the New Tab into Zia Chat when you pick Ask (including with an attached image). Off: opens Google AI Mode."],
     "zia.chat.model": ["Chat model", "Leave blank to use your chosen agent's default model."],
     "zia.chat.sandbox-dir": ["Chat sandbox folder", "Restricts the chat agent to one folder. Blank uses your profile's zia-chat-sandbox folder."],
     "zia.chat.claude-path": ["Claude Code binary path", "Optional override if claude isn't on PATH."],
@@ -36382,6 +36422,9 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
   const ZIA_CHAT_DOCS = new Set();
   const ZIA_CHAT_PENDING_PROMPTS = new WeakMap();
   const ZIA_CHAT_PENDING_IMAGES = new WeakMap();
+  const ZIA_CHAT_PENDING_HANDOFFS = new WeakMap();
+  const ZIA_NEWTAB_CHAT_HANDOFFS = new Map();
+  let ziaNewTabHandoffSeq = 1;
   const ZIA_CHAT_SESSIONS = new WeakMap(); // doc -> { sessionId, activeRequestId, unsubscribe }
   const ZIA_CHAT_TAB_KEYS = new WeakMap();
   let ziaChatNextTabKey = 1;
@@ -37397,6 +37440,12 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
         }
       } catch {}
       if (doc.documentElement?.dataset?.ziaChatReady === "true") {
+        const pendingHandoff = browser ? ZIA_CHAT_PENDING_HANDOFFS.get(browser) : null;
+        if (pendingHandoff) {
+          ZIA_CHAT_PENDING_HANDOFFS.delete(browser);
+          dispatchChatEvent(doc, "ZiaChat:HandoffSubmit", pendingHandoff);
+          dispatchChatEvent(doc, "ZiaChat:Focus", { skipSweep: true });
+        }
         const pendingImage = browser ? ZIA_CHAT_PENDING_IMAGES.get(browser) : null;
         if (pendingImage) {
           ZIA_CHAT_PENDING_IMAGES.delete(browser);
@@ -38868,6 +38917,379 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     return chatTab;
   }
 
+  function isTabInZenSplit(tab) {
+    if (!tab) {
+      return false;
+    }
+    if (tab.hasAttribute("zen-split")) {
+      return true;
+    }
+    try {
+      const splitter = window.gZenViewSplitter;
+      const list = splitter?._data;
+      if (Array.isArray(list)) {
+        return list.some((view) => Array.isArray(view?.tabs) && view.tabs.includes(tab));
+      }
+    } catch {}
+    return false;
+  }
+
+  function sanitizeHandoffImage(raw) {
+    if (!raw || typeof raw !== "object") {
+      return null;
+    }
+    const base64 = typeof raw.base64 === "string" ? raw.base64 : "";
+    const mimeType = typeof raw.mimeType === "string" ? raw.mimeType : "";
+    if (!base64 || !/^image\/[a-z0-9.+-]+$/i.test(mimeType)) {
+      return null;
+    }
+    return {
+      name: String(raw.name || "image.png").slice(0, 120),
+      mimeType,
+      base64,
+    };
+  }
+
+  function disposeNewTabHandoffEntry(entry, removePreBrowser = true) {
+    if (!entry) {
+      return;
+    }
+    if (entry.timer) {
+      clearTimeout(entry.timer);
+      entry.timer = 0;
+    }
+    if (removePreBrowser && entry.preBrowser) {
+      const pre = entry.preBrowser;
+      entry.preBrowser = null;
+      try {
+        const preDoc = pre.contentDocument;
+        if (preDoc) {
+          teardownChatSession(preDoc, true);
+          ZIA_CHAT_DOCS.delete(preDoc);
+        }
+      } catch {}
+      try {
+        gBrowser.getPanel(pre)?.remove();
+      } catch {}
+    }
+  }
+
+  function cancelNewTabChatHandoff(handoffId = null, doc = null) {
+    if (handoffId && ZIA_NEWTAB_CHAT_HANDOFFS.has(handoffId)) {
+      const entry = ZIA_NEWTAB_CHAT_HANDOFFS.get(handoffId);
+      ZIA_NEWTAB_CHAT_HANDOFFS.delete(handoffId);
+      disposeNewTabHandoffEntry(entry, true);
+      return;
+    }
+    if (doc) {
+      for (const [id, entry] of [...ZIA_NEWTAB_CHAT_HANDOFFS]) {
+        if (entry.newTabDoc === doc) {
+          ZIA_NEWTAB_CHAT_HANDOFFS.delete(id);
+          disposeNewTabHandoffEntry(entry, true);
+        }
+      }
+    }
+  }
+
+  function openStandaloneZiaChatTab(query, image, userContextId = 0) {
+    let chatTab = null;
+    let usedPreload = false;
+    if (
+      chatPreload?.userContextId === userContextId &&
+      chatPreload.browser?.isConnected &&
+      isZiaChat(chatPreload.browser.currentURI?.spec) &&
+      !isChatWindowPrivate()
+    ) {
+      const pre = chatPreload.browser;
+      chatPreload = null;
+      const origCreateBrowser = gBrowser.createBrowser;
+      gBrowser.createBrowser = function (createOpts) {
+        gBrowser.createBrowser = origCreateBrowser;
+        if (
+          Number(createOpts?.userContextId || 0) === userContextId &&
+          !createOpts?.uriIsAboutBlank &&
+          !createOpts?._forZenEmptyTab &&
+          pre?.isConnected
+        ) {
+          usedPreload = true;
+          pre.removeAttribute("preloadedState");
+          pre.setAttribute("autocompletepopup", "PopupAutoComplete");
+          if (userContextId > 0) {
+            pre.setAttribute("usercontextid", String(userContextId));
+          }
+          return pre;
+        }
+        return origCreateBrowser.call(this, createOpts);
+      };
+      try {
+        chatTab = gBrowser.addTrustedTab(ZIA_CHAT_URL, {
+          triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+          userContextId,
+          skipAnimation: true,
+          skipLoad: true,
+          relatedToCurrent: true,
+        });
+      } finally {
+        gBrowser.createBrowser = origCreateBrowser;
+      }
+      if (!usedPreload) {
+        try {
+          gBrowser.getPanel(pre)?.remove();
+        } catch {}
+        if (chatTab?.linkedBrowser) {
+          chatTab.linkedBrowser.loadURI(Services.io.newURI(ZIA_CHAT_URL), {
+            triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+          });
+        }
+      }
+    } else {
+      chatTab = gBrowser.addTrustedTab(ZIA_CHAT_URL, {
+        triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+        userContextId,
+        relatedToCurrent: true,
+      });
+    }
+    scheduleChatPreload(300);
+    if (!chatTab) {
+      return null;
+    }
+    const browser = chatTab.linkedBrowser;
+    syncNewTabBrowserTransparency(browser, ZIA_CHAT_URL);
+    if (browser && (query || image)) {
+      ZIA_CHAT_PENDING_HANDOFFS.set(browser, { text: query, image });
+    }
+    gBrowser.selectedTab = chatTab;
+    if (usedPreload && browser) {
+      try {
+        browser.docShellIsActive = true;
+      } catch {}
+      const preDoc = browser.contentDocument;
+      if (preDoc && isZiaChat(preDoc.documentURI)) {
+        attachZiaChatDoc(preDoc);
+        pushThemeToZiaChat(preDoc);
+        pushStatusToZiaChat(preDoc);
+        pushHistoryToZiaChat(preDoc);
+        if (preDoc.documentElement?.dataset?.ziaChatReady === "true") {
+          ZIA_CHAT_PENDING_HANDOFFS.delete(browser);
+          dispatchChatEvent(preDoc, "ZiaChat:HandoffSubmit", { text: query, image });
+          dispatchChatEvent(preDoc, "ZiaChat:Focus", {});
+        }
+      }
+    }
+    syncChatTabChrome(chatTab, browser?.contentDocument);
+    if (typeof updateTitle === "function") {
+      updateTitle();
+    }
+    return chatTab;
+  }
+
+  function prepareNewTabChatHandoff(newTabDoc, payload) {
+    if (typeof shouldNewTabAskUseChat !== "function" || !shouldNewTabAskUseChat()) {
+      return { ok: false };
+    }
+    const query = typeof payload?.query === "string" ? payload.query.trim() : "";
+    const image = sanitizeHandoffImage(payload?.image);
+    if (!query && !image) {
+      return { ok: false };
+    }
+    const newTabBrowser = newTabDoc?.defaultView?.browsingContext?.embedderElement || null;
+    const newTab = newTabBrowser ? gBrowser?.getTabForBrowser?.(newTabBrowser) : null;
+    const userContextId = Number(newTab?.getAttribute?.("usercontextid")) || activeChatUserContextId();
+
+    if (payload?.newTab) {
+      const opened = openStandaloneZiaChatTab(query, image, userContextId);
+      return { ok: !!opened, openedInNewTab: true };
+    }
+    if (!newTab || newTab.closing || !newTabBrowser) {
+      return { ok: false };
+    }
+
+    cancelNewTabChatHandoff(null, newTabDoc);
+
+    const handoffId = `nth-${Date.now().toString(36)}-${ziaNewTabHandoffSeq++}`;
+    const canSwapTab = !isTabInZenSplit(newTab) && !newTab.pinned && !newTab.hasAttribute("zen-essential");
+    const hasWarmPreload =
+      canSwapTab &&
+      !isChatWindowPrivate() &&
+      chatPreload?.userContextId === userContextId &&
+      chatPreload.browser?.isConnected &&
+      isZiaChat(chatPreload.browser.currentURI?.spec);
+
+    let preBrowser = null;
+    let mode = "inplace";
+    if (hasWarmPreload) {
+      preBrowser = chatPreload.browser;
+      chatPreload = null;
+      mode = "preload";
+      // Wait until after the 280ms morph completes before warming the next preload browser
+      scheduleChatPreload(520);
+      try {
+        const preDoc = preBrowser.contentDocument;
+        if (preDoc && isZiaChat(preDoc.documentURI)) {
+          attachZiaChatDoc(preDoc);
+          pushThemeToZiaChat(preDoc);
+          pushStatusToZiaChat(preDoc);
+          pushHistoryToZiaChat(preDoc);
+          if (preDoc.documentElement?.dataset?.ziaChatReady === "true") {
+            dispatchChatEvent(preDoc, "ZiaChat:HandoffSubmit", { text: query, image });
+          } else {
+            ZIA_CHAT_PENDING_HANDOFFS.set(preBrowser, { text: query, image });
+          }
+        } else {
+          ZIA_CHAT_PENDING_HANDOFFS.set(preBrowser, { text: query, image });
+        }
+      } catch (err) {
+        noteError("chat handoff: prime preload", err);
+      }
+    }
+
+    const entry = {
+      handoffId,
+      mode,
+      newTabDoc,
+      newTab,
+      newTabBrowser,
+      preBrowser,
+      userContextId,
+      query,
+      image,
+      timer: 0,
+    };
+    entry.timer = setTimeout(() => {
+      if (ZIA_NEWTAB_CHAT_HANDOFFS.get(handoffId) === entry) {
+        ZIA_NEWTAB_CHAT_HANDOFFS.delete(handoffId);
+        disposeNewTabHandoffEntry(entry, true);
+      }
+    }, 3500);
+    ZIA_NEWTAB_CHAT_HANDOFFS.set(handoffId, entry);
+    return { ok: true, handoffId, mode };
+  }
+
+  function commitNewTabChatHandoff(newTabDoc, payload) {
+    const handoffId = typeof payload?.handoffId === "string" ? payload.handoffId : "";
+    const entry = handoffId ? ZIA_NEWTAB_CHAT_HANDOFFS.get(handoffId) : null;
+    if (!entry || entry.newTabDoc !== newTabDoc) {
+      return { ok: false, aborted: true };
+    }
+    ZIA_NEWTAB_CHAT_HANDOFFS.delete(handoffId);
+    if (entry.timer) {
+      clearTimeout(entry.timer);
+      entry.timer = 0;
+    }
+
+    const { newTab, newTabBrowser, userContextId, query, image } = entry;
+    const stillValid =
+      newTab?.isConnected &&
+      !newTab.closing &&
+      newTabBrowser?.isConnected &&
+      isZiaNewTab(newTabBrowser.currentURI?.spec) &&
+      (gBrowser.selectedTab === newTab || isTabInZenSplit(newTab));
+    if (!stillValid) {
+      disposeNewTabHandoffEntry(entry, true);
+      return { ok: false, aborted: true };
+    }
+
+    if (entry.mode === "preload" && entry.preBrowser?.isConnected && !isTabInZenSplit(newTab)) {
+      const pre = entry.preBrowser;
+      entry.preBrowser = null;
+      const tabPos = typeof newTab._tPos === "number" ? newTab._tPos : undefined;
+      const wsId = newTab.getAttribute("zen-workspace-id") || "";
+      const origCreateBrowser = gBrowser.createBrowser;
+      let usedPreload = false;
+      gBrowser.createBrowser = function (createOpts) {
+        gBrowser.createBrowser = origCreateBrowser;
+        if (
+          Number(createOpts?.userContextId || 0) === userContextId &&
+          !createOpts?.uriIsAboutBlank &&
+          !createOpts?._forZenEmptyTab &&
+          pre?.isConnected
+        ) {
+          usedPreload = true;
+          pre.removeAttribute("preloadedState");
+          pre.setAttribute("autocompletepopup", "PopupAutoComplete");
+          if (userContextId > 0) {
+            pre.setAttribute("usercontextid", String(userContextId));
+          }
+          return pre;
+        }
+        return origCreateBrowser.call(this, createOpts);
+      };
+      let chatTab = null;
+      try {
+        const opts = {
+          triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+          userContextId,
+          skipAnimation: true,
+          skipLoad: true,
+        };
+        if (typeof tabPos === "number" && tabPos >= 0) {
+          opts.tabIndex = tabPos;
+        }
+        chatTab = gBrowser.addTrustedTab(ZIA_CHAT_URL, opts);
+      } finally {
+        gBrowser.createBrowser = origCreateBrowser;
+      }
+
+      if (usedPreload && chatTab?.linkedBrowser === pre) {
+        try {
+          if (wsId && chatTab.getAttribute("zen-workspace-id") !== wsId) {
+            chatTab.setAttribute("zen-workspace-id", wsId);
+          }
+          const parentGroup = newTab.parentNode;
+          if (parentGroup && parentGroup !== chatTab.parentNode && parentGroup.matches?.("zen-folder, tab-group")) {
+            parentGroup.insertBefore(chatTab, newTab);
+          }
+        } catch {}
+        try {
+          pre.docShellIsActive = true;
+        } catch {}
+        syncNewTabBrowserTransparency(pre, ZIA_CHAT_URL);
+        const preDoc = pre.contentDocument;
+        syncChatTabChrome(chatTab, preDoc);
+        gBrowser.selectedTab = chatTab;
+        try {
+          gBrowser.removeTab(newTab, { animate: false, skipPermitUnload: true });
+        } catch (err) {
+          noteError("chat handoff: remove newtab", err);
+        }
+        if (typeof updateTitle === "function") {
+          try {
+            updateTitle();
+          } catch {}
+        }
+        if (preDoc && isZiaChat(preDoc.documentURI)) {
+          pushThemeToZiaChat(preDoc);
+          dispatchChatEvent(preDoc, "ZiaChat:Focus", { skipSweep: true });
+        }
+        return { ok: true, mode: "preload" };
+      }
+
+      // Fallback cleanup if addTrustedTab didn't consume pre
+      try {
+        const preDoc = pre.contentDocument;
+        if (preDoc) {
+          teardownChatSession(preDoc, true);
+          ZIA_CHAT_DOCS.delete(preDoc);
+        }
+        gBrowser.getPanel(pre)?.remove();
+      } catch {}
+      if (chatTab && !chatTab.closing) {
+        try {
+          gBrowser.removeTab(chatTab, { animate: false, skipPermitUnload: true });
+        } catch {}
+      }
+    }
+
+    // In-place fallback (split view, pinned, private window, or cold preload)
+    disposeNewTabHandoffEntry(entry, true);
+    ZIA_CHAT_PENDING_HANDOFFS.set(newTabBrowser, { text: query, image });
+    syncNewTabBrowserTransparency(newTabBrowser, ZIA_CHAT_URL);
+    newTabBrowser.loadURI(Services.io.newURI(ZIA_CHAT_URL), {
+      triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+    });
+    return { ok: true, mode: "inplace" };
+  }
+
   let ziaAddPopover = null;
   let ziaAddPopoverInput = null;
   let ziaAddPopoverAnchor = null;
@@ -39370,6 +39792,10 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     window.addEventListener(
       "unload",
       () => {
+        for (const [id, entry] of [...ZIA_NEWTAB_CHAT_HANDOFFS]) {
+          ZIA_NEWTAB_CHAT_HANDOFFS.delete(id);
+          disposeNewTabHandoffEntry(entry, true);
+        }
         dropChatPreload();
         gBrowser.removeEventListener("DOMContentLoaded", onDocReady, true);
         gBrowser.tabContainer.removeEventListener("TabSelect", onContextChange);

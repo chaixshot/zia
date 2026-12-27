@@ -131,7 +131,8 @@
 
     // Zia Chat reads as "Chat / <title> v" even when dragged out of split view into its own tab.
     if (typeof isZiaChat === "function" && isZiaChat(uri)) {
-      const restText = ` / ${title || "New Chat"}`;
+      const chatTitle = title || (browser?.contentDocument?.title || "").trim();
+      const restText = ` / ${chatTitle || "New Chat"}`;
       showTitle(titleEl, "Chat", restText);
       showTitle(plainEl, "Chat", restText);
       urlbar.setAttribute("zia-has-title", "true");
