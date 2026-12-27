@@ -58,6 +58,22 @@
     <!-- Scrollable message feed (shown once conversation begins) -->
     <div class="chat-feed" id="chat-feed" hidden aria-live="polite"></div>
 
+    <!-- One-time agent setup onboarding (shown until the user picks an agent once) -->
+    <section class="chat-setup" id="chat-setup" hidden aria-label="Set up Zia Chat">
+      <div class="setup-icons" id="setup-icons" aria-hidden="true"></div>
+      <h1 class="setup-title">Set up Zia Chat</h1>
+      <p class="setup-sub">Choose Claude, Codex, Antigravity, or OpenCode once &mdash; switch agents or models anytime in Zia Settings.</p>
+      <div class="setup-grid" id="setup-grid" role="radiogroup" aria-label="Coding agent"></div>
+      <div class="setup-install" id="setup-install" hidden>
+        <code class="setup-install-cmd" id="setup-install-cmd"></code>
+        <button type="button" class="setup-install-btn" id="setup-install-copy">Copy</button>
+        <button type="button" class="setup-install-btn" id="setup-install-recheck">Check again</button>
+      </div>
+      <div class="setup-actions">
+        <button type="button" class="setup-continue-btn" id="setup-continue-btn" disabled>Continue</button>
+      </div>
+    </section>
+
     <!-- Dia-style empty state with workspace tab icons + sibling tab prompt -->
     <section class="chat-empty" id="chat-empty" aria-label="New chat">
       <div class="context-icons" id="context-icons" aria-hidden="true"></div>
@@ -66,7 +82,7 @@
     </section>
 
     <!-- Bottom Dia-style composer card (matches Zia New Tab composer & border sweep) -->
-    <div class="composer-dock">
+    <div class="composer-dock" id="composer-dock">
       <!-- Dia-style + context picker popover (tabs, folders, all open tabs, add image) -->
       <div class="context-picker" id="context-picker" role="dialog" aria-label="Add context" hidden>
         <div class="cp-search-wrap">

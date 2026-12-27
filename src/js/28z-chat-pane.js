@@ -1082,6 +1082,24 @@
     const onPickSandbox = () => {
       handlePickSandboxFolder(doc);
     };
+    const onSetProvider = async (event) => {
+      try {
+        const payload = event.detail ? JSON.parse(event.detail) : {};
+        const provider = typeof payload?.provider === "string" ? payload.provider.trim().toLowerCase() : "";
+        const agy = getZiaAgyClient();
+        if (!agy) return;
+        for (const d of [...ZIA_CHAT_DOCS]) {
+          teardownChatSession(d, true);
+        }
+        await agy.setProvider(provider);
+        broadcastStatusToZiaChats();
+      } catch (err) {
+        noteError("chat pane: set provider", err);
+      }
+    };
+    const onRefreshStatus = () => {
+      pushStatusToZiaChat(doc);
+    };
     const onAuth = (event) => {
       let payload = {};
       try {
@@ -1167,6 +1185,8 @@
     doc.addEventListener("ZiaChat:Prompt", onPrompt);
     doc.addEventListener("ZiaChat:Cancel", onCancel);
     doc.addEventListener("ZiaChat:PickSandbox", onPickSandbox);
+    doc.addEventListener("ZiaChat:SetProvider", onSetProvider);
+    doc.addEventListener("ZiaChat:RefreshStatus", onRefreshStatus);
     doc.addEventListener("ZiaChat:Auth", onAuth);
     doc.addEventListener("ZiaChat:NewSession", onNewSession);
     doc.addEventListener("ZiaChat:GetSources", onGetSources);
@@ -1187,6 +1207,8 @@
         doc.removeEventListener("ZiaChat:Prompt", onPrompt);
         doc.removeEventListener("ZiaChat:Cancel", onCancel);
         doc.removeEventListener("ZiaChat:PickSandbox", onPickSandbox);
+        doc.removeEventListener("ZiaChat:SetProvider", onSetProvider);
+        doc.removeEventListener("ZiaChat:RefreshStatus", onRefreshStatus);
         doc.removeEventListener("ZiaChat:Auth", onAuth);
         doc.removeEventListener("ZiaChat:NewSession", onNewSession);
         doc.removeEventListener("ZiaChat:GetSources", onGetSources);
@@ -2962,6 +2984,15 @@
     };
     window.addEventListener("ZenWorkspacesUIUpdate", onWsUpdate);
     watchPrefs("zen.workspaces.active", onWsUpdate);
+    const onChatConfigChange = () => {
+      for (const d of [...ZIA_CHAT_DOCS]) {
+        teardownChatSession(d, false);
+      }
+      broadcastStatusToZiaChats();
+    };
+    watchPrefs("zia.chat.provider", onChatConfigChange);
+    watchPrefs("zia.chat.model", onChatConfigChange);
+    watchPrefs("zia.chat.sandbox-dir", onChatConfigChange);
 
     window.addEventListener(
       "unload",

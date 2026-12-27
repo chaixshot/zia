@@ -130,8 +130,258 @@ body {
   user-select: none;
 }
 
-.chat-empty[hidden] {
+.chat-empty[hidden],
+.chat-setup[hidden],
+.composer-dock[hidden] {
   display: none;
+}
+
+/* ---------- First-time agent setup onboarding ---------- */
+.chat-setup {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 28px clamp(20px, 6vw, 40px) 40px;
+  gap: 10px;
+  user-select: none;
+  animation: msg-in 220ms var(--nt-ease) both;
+}
+
+.setup-icons {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 6px;
+}
+
+.setup-icons .context-icon-tile {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  margin-inline: -4px;
+}
+
+.setup-icons .context-icon-tile svg {
+  width: 21px;
+  height: 21px;
+  display: block;
+}
+
+.setup-title {
+  margin: 0;
+  font-size: clamp(18px, 2.8vw, 22px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: var(--nt-text);
+}
+
+.setup-sub {
+  margin: 0 0 12px;
+  max-width: 390px;
+  font-size: 13px;
+  line-height: 1.48;
+  color: var(--nt-text-dim);
+}
+
+.setup-grid {
+  width: 100%;
+  max-width: 416px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.setup-card {
+  appearance: none;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 13px;
+  border-radius: 14px;
+  border: 1px solid var(--nt-card-border);
+  background: color-mix(in srgb, var(--nt-card-bg) 82%, transparent);
+  color: var(--nt-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  transition:
+    background-color 140ms var(--nt-ease),
+    border-color 140ms var(--nt-ease),
+    transform 160ms var(--nt-spring),
+    box-shadow 140ms var(--nt-ease);
+}
+
+.setup-card:hover {
+  background: var(--nt-card-bg-focus);
+  border-color: var(--nt-card-border-hover);
+  transform: translateY(-1px);
+}
+
+.setup-card[aria-checked="true"] {
+  background: color-mix(in srgb, var(--nt-accent) 16%, var(--nt-card-bg-focus));
+  border-color: color-mix(in srgb, var(--nt-accent) 68%, var(--nt-text));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 0 0 1px color-mix(in srgb, var(--nt-accent) 32%, transparent);
+}
+
+:root[data-theme="light"] .setup-card {
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 2px 8px rgba(15, 20, 30, 0.05);
+}
+
+:root[data-theme="light"] .setup-card[aria-checked="true"] {
+  background: color-mix(in srgb, var(--nt-accent) 12%, rgba(255, 255, 255, 0.96));
+}
+
+.setup-card-icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.22),
+    0 0 0 1px rgba(255, 255, 255, 0.16);
+  display: grid;
+  place-items: center;
+}
+
+.setup-card-icon svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+
+.setup-card-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.setup-card-name {
+  font-size: 13.5px;
+  font-weight: 560;
+  line-height: 1.25;
+  color: var(--nt-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.setup-card-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.2px;
+  line-height: 1.2;
+  color: var(--nt-text-faint);
+}
+
+.setup-card-status.is-ready {
+  color: color-mix(in srgb, #4ade80 72%, var(--nt-text-dim));
+}
+
+:root[data-theme="light"] .setup-card-status.is-ready {
+  color: #15803d;
+}
+
+.setup-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+.setup-install {
+  width: 100%;
+  max-width: 416px;
+  margin-top: 2px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--nt-card-border);
+  background: color-mix(in srgb, var(--nt-bg-base) 65%, transparent);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+}
+
+.setup-install[hidden] {
+  display: none;
+}
+
+.setup-install-cmd {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+  font-size: 11.2px;
+  color: var(--nt-text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
+}
+
+.setup-install-btn {
+  appearance: none;
+  flex: none;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--nt-pill-border);
+  background: transparent;
+  color: var(--nt-text-dim);
+  font: inherit;
+  font-size: 11.2px;
+  cursor: pointer;
+  transition: background-color 120ms var(--nt-ease), color 120ms var(--nt-ease);
+}
+
+.setup-install-btn:hover {
+  background: var(--nt-pill-hover-bg);
+  color: var(--nt-text);
+}
+
+.setup-actions {
+  margin-top: 8px;
+  display: flex;
+  justify-content: center;
+}
+
+.setup-continue-btn {
+  appearance: none;
+  height: 36px;
+  padding: 0 22px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--nt-send-ready-bg);
+  color: var(--nt-send-ready-ink);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 560;
+  cursor: pointer;
+  transition: opacity 140ms var(--nt-ease), transform 140ms var(--nt-spring), filter 120ms var(--nt-ease);
+}
+
+.setup-continue-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-0.5px);
+}
+
+.setup-continue-btn:disabled {
+  opacity: 0.36;
+  cursor: default;
 }
 
 .context-icons {

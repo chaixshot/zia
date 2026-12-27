@@ -4,6 +4,14 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.197] — 2026-12-27
+
+### Added
+- **Multi-agent Zia Chat backend & one-time onboarding (`actors/ZiaAgyClient.sys.mjs`, `src/js/28z-chat-pane.js`, `chat/`, `preferences.json`, `src/js/28u-settings-page.js`):**
+  - Added sandboxed support for **Claude Code**, **Codex**, **Antigravity**, and **OpenCode** (`opencode acp`, `claude -p --output-format stream-json --disallowedTools ...`, `codex exec --json --sandbox read-only`, and `agy acp --sandbox`) with streaming text, reasoning/thinking traces, image attachments, and session continuation.
+  - Added a clean one-time **Set up Zia Chat** agent picker right in the center of the empty Chat view on first open (with tilted agent icons, live install detection, 1-click setup, and install command hints for uninstalled CLIs), keeping the day-to-day Chat interface completely uncluttered once chosen.
+  - Added an **AI Chat** section in Zia Settings (`zia.chat.provider`, `zia.chat.model`, `zia.chat.sandbox-dir`, and per-agent custom binary paths) for users who want to switch agents or override models later.
+
 ## [2.122.196] — 2026-12-27
 
 ### Improved

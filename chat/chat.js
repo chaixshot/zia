@@ -4,7 +4,16 @@
   const root = document.documentElement;
   const backdropCanvas = document.getElementById("backdrop-canvas");
   const feedEl = document.getElementById("chat-feed");
+  const setupEl = document.getElementById("chat-setup");
+  const setupIconsEl = document.getElementById("setup-icons");
+  const setupGridEl = document.getElementById("setup-grid");
+  const setupInstallEl = document.getElementById("setup-install");
+  const setupInstallCmdEl = document.getElementById("setup-install-cmd");
+  const setupInstallCopyBtn = document.getElementById("setup-install-copy");
+  const setupInstallRecheckBtn = document.getElementById("setup-install-recheck");
+  const setupContinueBtn = document.getElementById("setup-continue-btn");
   const emptyEl = document.getElementById("chat-empty");
+  const composerDockEl = document.getElementById("composer-dock");
   const contextIconsEl = document.getElementById("context-icons");
   const emptyTitleEl = document.getElementById("empty-title");
   const composerEl = document.getElementById("composer");
@@ -59,7 +68,20 @@
     tabs: [],
     domains: [],
   };
-  let agyStatus = { sandboxDir: "", sandboxName: "zia-chat-sandbox", agyFound: true, connected: false };
+  let agyStatus = {
+    sandboxDir: "",
+    sandboxName: "zia-chat-sandbox",
+    provider: "",
+    activeProvider: "antigravity",
+    providerName: "Antigravity",
+    model: "",
+    setupRequired: false,
+    providers: [],
+    agyFound: true,
+    connected: false,
+  };
+  let selectedSetupProvider = "";
+  let wasShowingSetup = false;
   let messages = []; // [{ promptText, tabs, images, responseText, note, isError, ts }]
   let currentThreadId = "";
   let currentThreadTitle = "";
@@ -867,6 +889,230 @@
     sendBtn.replaceChildren(sendArrowIcon());
   }
 
+  /* ---------- Agent logos & one-time setup onboarding ---------- */
+  const DEFAULT_PROVIDERS = [
+    { id: "claude", name: "Claude Code", found: false, installHint: "irm https://claude.ai/install.ps1 | iex" },
+    { id: "codex", name: "Codex", found: false, installHint: "npm i -g @openai/codex" },
+    { id: "antigravity", name: "Antigravity", found: false, installHint: "irm https://antigravity.google/cli/install.ps1 | iex" },
+    { id: "opencode", name: "OpenCode", found: false, installHint: "npm i -g opencode-ai" },
+  ];
+
+  function makeAgentLogoSvg(id) {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    if (id === "claude") {
+      // Warm Anthropic/Claude terracotta 8-ray starburst
+      const g = document.createElementNS(SVG_NS, "g");
+      g.setAttribute("stroke", "#D97757");
+      g.setAttribute("stroke-width", "2.15");
+      g.setAttribute("stroke-linecap", "round");
+      const rays = [
+        [12, 3.2, 12, 20.8],
+        [3.2, 12, 20.8, 12],
+        [5.8, 5.8, 18.2, 18.2],
+        [18.2, 5.8, 5.8, 18.2],
+      ];
+      for (const [x1, y1, x2, y2] of rays) {
+        const ln = document.createElementNS(SVG_NS, "line");
+        ln.setAttribute("x1", String(x1));
+        ln.setAttribute("y1", String(y1));
+        ln.setAttribute("x2", String(x2));
+        ln.setAttribute("y2", String(y2));
+        g.append(ln);
+      }
+      const core = document.createElementNS(SVG_NS, "circle");
+      core.setAttribute("cx", "12");
+      core.setAttribute("cy", "12");
+      core.setAttribute("r", "2.2");
+      core.setAttribute("fill", "#D97757");
+      svg.append(g, core);
+    } else if (id === "codex") {
+      // Crisp OpenAI / Codex geometric knot
+      const p = document.createElementNS(SVG_NS, "path");
+      p.setAttribute(
+        "d",
+        "M12 3.2a4.3 4.3 0 0 1 3.75 2.2 4.3 4.3 0 0 1 4.4 5.95 4.3 4.3 0 0 1-1.95 5.45 4.3 4.3 0 0 1-6.2 2.9 4.3 4.3 0 0 1-6.2-2.9 4.3 4.3 0 0 1-1.95-5.45 4.3 4.3 0 0 1 4.4-5.95A4.3 4.3 0 0 1 12 3.2Z"
+      );
+      p.setAttribute("fill", "none");
+      p.setAttribute("stroke", "#111318");
+      p.setAttribute("stroke-width", "1.8");
+      p.setAttribute("stroke-linejoin", "round");
+      const hex = document.createElementNS(SVG_NS, "polygon");
+      hex.setAttribute("points", "12,8.2 15.3,10.1 15.3,13.9 12,15.8 8.7,13.9 8.7,10.1");
+      hex.setAttribute("fill", "none");
+      hex.setAttribute("stroke", "#111318");
+      hex.setAttribute("stroke-width", "1.7");
+      hex.setAttribute("stroke-linejoin", "round");
+      svg.append(p, hex);
+    } else if (id === "antigravity") {
+      // Antigravity prism spark (blue-violet gradient)
+      const defs = document.createElementNS(SVG_NS, "defs");
+      const grad = document.createElementNS(SVG_NS, "linearGradient");
+      const gid = `agy-g-${Math.random().toString(36).slice(2, 7)}`;
+      grad.id = gid;
+      grad.setAttribute("x1", "0%");
+      grad.setAttribute("y1", "0%");
+      grad.setAttribute("x2", "100%");
+      grad.setAttribute("y2", "100%");
+      const s1 = document.createElementNS(SVG_NS, "stop");
+      s1.setAttribute("offset", "0%");
+      s1.setAttribute("stop-color", "#4285F4");
+      const s2 = document.createElementNS(SVG_NS, "stop");
+      s2.setAttribute("offset", "55%");
+      s2.setAttribute("stop-color", "#7B61FF");
+      const s3 = document.createElementNS(SVG_NS, "stop");
+      s3.setAttribute("offset", "100%");
+      s3.setAttribute("stop-color", "#E35D9A");
+      grad.append(s1, s2, s3);
+      defs.append(grad);
+      const star = document.createElementNS(SVG_NS, "path");
+      star.setAttribute(
+        "d",
+        "M12 2.6c.7 4.7 4.7 8.7 9.4 9.4-4.7.7-8.7 4.7-9.4 9.4-.7-4.7-4.7-8.7-9.4-9.4 4.7-.7 8.7-4.7 9.4-9.4Z"
+      );
+      star.setAttribute("fill", `url(#${gid})`);
+      svg.append(defs, star);
+    } else {
+      // OpenCode crisp terminal mark
+      const box = document.createElementNS(SVG_NS, "rect");
+      box.setAttribute("x", "3.2");
+      box.setAttribute("y", "4.2");
+      box.setAttribute("width", "17.6");
+      box.setAttribute("height", "15.6");
+      box.setAttribute("rx", "4");
+      box.setAttribute("fill", "#181A20");
+      const prompt = document.createElementNS(SVG_NS, "path");
+      prompt.setAttribute("d", "M7.8 9.2 11 12l-3.2 2.8M12.8 14.8h3.6");
+      prompt.setAttribute("fill", "none");
+      prompt.setAttribute("stroke", "#F4F6FA");
+      prompt.setAttribute("stroke-width", "1.9");
+      prompt.setAttribute("stroke-linecap", "round");
+      prompt.setAttribute("stroke-linejoin", "round");
+      svg.append(box, prompt);
+    }
+    return svg;
+  }
+
+  function renderSetupOnboarding() {
+    if (!setupEl || !setupGridEl || !setupIconsEl) {
+      return;
+    }
+    const list = Array.isArray(agyStatus.providers) && agyStatus.providers.length
+      ? agyStatus.providers
+      : DEFAULT_PROVIDERS;
+
+    if (!setupIconsEl.childElementCount) {
+      for (const item of list) {
+        const tile = document.createElement("span");
+        tile.className = "context-icon-tile";
+        tile.append(makeAgentLogoSvg(item.id));
+        setupIconsEl.append(tile);
+      }
+    }
+
+    if (!selectedSetupProvider || !list.some((p) => p.id === selectedSetupProvider)) {
+      const firstInstalled = list.find((p) => p.found);
+      selectedSetupProvider = firstInstalled ? firstInstalled.id : "";
+    }
+
+    setupGridEl.replaceChildren();
+    for (const item of list) {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "setup-card";
+      card.dataset.provider = item.id;
+      card.setAttribute("role", "radio");
+      card.setAttribute("aria-checked", String(item.id === selectedSetupProvider));
+
+      const iconBox = document.createElement("span");
+      iconBox.className = "setup-card-icon";
+      iconBox.append(makeAgentLogoSvg(item.id));
+
+      const info = document.createElement("span");
+      info.className = "setup-card-info";
+      const nameEl = document.createElement("span");
+      nameEl.className = "setup-card-name";
+      nameEl.textContent = item.name;
+      const statusEl = document.createElement("span");
+      statusEl.className = item.found ? "setup-card-status is-ready" : "setup-card-status";
+      const dot = document.createElement("span");
+      dot.className = "setup-status-dot";
+      statusEl.append(dot, document.createTextNode(item.found ? "Installed" : "Not installed"));
+      info.append(nameEl, statusEl);
+
+      card.append(iconBox, info);
+      card.addEventListener("click", () => {
+        selectedSetupProvider = item.id;
+        renderSetupOnboarding();
+      });
+      card.addEventListener("dblclick", () => {
+        selectedSetupProvider = item.id;
+        commitSetupSelection();
+      });
+      setupGridEl.append(card);
+    }
+
+    const chosen = list.find((p) => p.id === selectedSetupProvider) || null;
+    if (setupInstallEl && setupInstallCmdEl) {
+      const showInstall = !!chosen && !chosen.found && !!chosen.installHint;
+      setupInstallEl.hidden = !showInstall;
+      if (showInstall) {
+        setupInstallCmdEl.textContent = chosen.installHint;
+      }
+    }
+    if (setupContinueBtn) {
+      setupContinueBtn.disabled = !chosen;
+      setupContinueBtn.textContent = chosen ? `Continue with ${chosen.name}` : "Continue";
+    }
+  }
+
+  function commitSetupSelection() {
+    if (!selectedSetupProvider) {
+      return;
+    }
+    const chosenId = selectedSetupProvider;
+    const list = Array.isArray(agyStatus.providers) && agyStatus.providers.length
+      ? agyStatus.providers
+      : DEFAULT_PROVIDERS;
+    const chosen = list.find((p) => p.id === chosenId);
+    agyStatus.provider = chosenId;
+    agyStatus.activeProvider = chosenId;
+    if (chosen?.name) {
+      agyStatus.providerName = chosen.name;
+    }
+    agyStatus.setupRequired = false;
+    document.dispatchEvent(new CustomEvent("ZiaChat:SetProvider", { detail: JSON.stringify({ provider: chosenId }) }));
+    syncSetupView();
+  }
+
+  function syncSetupView() {
+    const needsSetup = !!agyStatus.setupRequired && messages.length === 0;
+    if (setupEl) {
+      setupEl.hidden = !needsSetup;
+    }
+    if (emptyEl) {
+      emptyEl.hidden = needsSetup || messages.length > 0;
+    }
+    if (composerDockEl) {
+      composerDockEl.hidden = needsSetup;
+    }
+    if (needsSetup) {
+      wasShowingSetup = true;
+      renderSetupOnboarding();
+    } else if (wasShowingSetup) {
+      wasShowingSetup = false;
+      if (document.visibilityState === "visible") {
+        requestAnimationFrame(() => {
+          inputEl.focus();
+          if (!sweepPlayed) {
+            playComposerSweep();
+          }
+        });
+      }
+    }
+  }
+
   function applyStatus(status) {
     if (!status || typeof status !== "object") {
       return;
@@ -877,8 +1123,10 @@
     }
     if (sandboxBtn) {
       const pathNote = agyStatus.sandboxDir ? `${agyStatus.sandboxDir}\n` : "";
-      sandboxBtn.title = `${pathNote}Antigravity sandbox folder (no writes outside) — click to change`;
+      const agentName = agyStatus.providerName || "Agent";
+      sandboxBtn.title = `${pathNote}${agentName} sandbox folder (no writes outside) — click to change`;
     }
+    syncSetupView();
   }
 
   function notifyTitle(titleText) {
@@ -2397,12 +2645,14 @@
     needsHistoryReplay = false;
     feedEl.replaceChildren();
     feedEl.hidden = true;
-    emptyEl.hidden = false;
     inputEl.placeholder = "What do you want to know?";
     notifyTitle("New Chat");
     document.dispatchEvent(new CustomEvent("ZiaChat:NewSession"));
+    syncSetupView();
     updateSendState();
-    inputEl.focus();
+    if (!agyStatus.setupRequired) {
+      inputEl.focus();
+    }
   }
 
   function submitPrompt(overrideText = null) {
@@ -2554,6 +2804,19 @@
   });
 
   sendBtn.addEventListener("click", () => submitPrompt());
+  setupContinueBtn?.addEventListener("click", () => commitSetupSelection());
+  setupInstallCopyBtn?.addEventListener("click", () => {
+    const cmd = setupInstallCmdEl?.textContent?.trim();
+    if (!cmd) return;
+    navigator.clipboard?.writeText(cmd).catch(() => {});
+    setupInstallCopyBtn.textContent = "Copied";
+    setTimeout(() => {
+      setupInstallCopyBtn.textContent = "Copy";
+    }, 1200);
+  });
+  setupInstallRecheckBtn?.addEventListener("click", () => {
+    document.dispatchEvent(new CustomEvent("ZiaChat:RefreshStatus"));
+  });
   sandboxBtn?.addEventListener("click", () => {
     document.dispatchEvent(new CustomEvent("ZiaChat:PickSandbox"));
   });

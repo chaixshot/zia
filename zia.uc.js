@@ -35692,6 +35692,13 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     "extensions.downloads.openai_compat_base_url": ["Endpoint address", ""],
     "extensions.downloads.openai_compat_model": ["Endpoint model", ""],
     "extensions.downloads.enable_debug": ["Renaming log", ""],
+    "zia.chat.provider": ["Chat coding agent", "Choose Claude Code, Codex, Antigravity, or OpenCode. Set to \"Not set\" to run the first-time picker again."],
+    "zia.chat.model": ["Chat model", "Leave blank to use your chosen agent's default model."],
+    "zia.chat.sandbox-dir": ["Chat sandbox folder", "Restricts the chat agent to one folder. Blank uses your profile's zia-chat-sandbox folder."],
+    "zia.chat.claude-path": ["Claude Code binary path", "Optional override if claude isn't on PATH."],
+    "zia.chat.codex-path": ["Codex binary path", "Optional override if codex isn't on PATH."],
+    "zia.chat.agy-path": ["Antigravity binary path", "Optional override if agy isn't on PATH."],
+    "zia.chat.opencode-path": ["OpenCode binary path", "Optional override if opencode isn't on PATH."],
     "zia.install-count": ["Count this install", "Once a day, with nothing about you or your browsing. Helps show how many use Zia."],
     "zia.welcome.show": ["Tour after updates", "Shows the welcome tour when an update brings something new."],
     "zia.welcome.again": ["Show the welcome tour", "Turns itself back off."],
@@ -37448,6 +37455,24 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     const onPickSandbox = () => {
       handlePickSandboxFolder(doc);
     };
+    const onSetProvider = async (event) => {
+      try {
+        const payload = event.detail ? JSON.parse(event.detail) : {};
+        const provider = typeof payload?.provider === "string" ? payload.provider.trim().toLowerCase() : "";
+        const agy = getZiaAgyClient();
+        if (!agy) return;
+        for (const d of [...ZIA_CHAT_DOCS]) {
+          teardownChatSession(d, true);
+        }
+        await agy.setProvider(provider);
+        broadcastStatusToZiaChats();
+      } catch (err) {
+        noteError("chat pane: set provider", err);
+      }
+    };
+    const onRefreshStatus = () => {
+      pushStatusToZiaChat(doc);
+    };
     const onAuth = (event) => {
       let payload = {};
       try {
@@ -37533,6 +37558,8 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     doc.addEventListener("ZiaChat:Prompt", onPrompt);
     doc.addEventListener("ZiaChat:Cancel", onCancel);
     doc.addEventListener("ZiaChat:PickSandbox", onPickSandbox);
+    doc.addEventListener("ZiaChat:SetProvider", onSetProvider);
+    doc.addEventListener("ZiaChat:RefreshStatus", onRefreshStatus);
     doc.addEventListener("ZiaChat:Auth", onAuth);
     doc.addEventListener("ZiaChat:NewSession", onNewSession);
     doc.addEventListener("ZiaChat:GetSources", onGetSources);
@@ -37553,6 +37580,8 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
         doc.removeEventListener("ZiaChat:Prompt", onPrompt);
         doc.removeEventListener("ZiaChat:Cancel", onCancel);
         doc.removeEventListener("ZiaChat:PickSandbox", onPickSandbox);
+        doc.removeEventListener("ZiaChat:SetProvider", onSetProvider);
+        doc.removeEventListener("ZiaChat:RefreshStatus", onRefreshStatus);
         doc.removeEventListener("ZiaChat:Auth", onAuth);
         doc.removeEventListener("ZiaChat:NewSession", onNewSession);
         doc.removeEventListener("ZiaChat:GetSources", onGetSources);
@@ -39328,6 +39357,15 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     };
     window.addEventListener("ZenWorkspacesUIUpdate", onWsUpdate);
     watchPrefs("zen.workspaces.active", onWsUpdate);
+    const onChatConfigChange = () => {
+      for (const d of [...ZIA_CHAT_DOCS]) {
+        teardownChatSession(d, false);
+      }
+      broadcastStatusToZiaChats();
+    };
+    watchPrefs("zia.chat.provider", onChatConfigChange);
+    watchPrefs("zia.chat.model", onChatConfigChange);
+    watchPrefs("zia.chat.sandbox-dir", onChatConfigChange);
 
     window.addEventListener(
       "unload",

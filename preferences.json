@@ -1562,6 +1562,130 @@
   },
   {
     "type": "separator",
+    "label": "AI Chat",
+    "id": "zia-section-ai-chat"
+  },
+  {
+    "type": "dropdown",
+    "label": "AI Chat coding agent",
+    "property": "zia.chat.provider",
+    "defaultValue": "",
+    "description": "Which local coding agent CLI powers Zia Chat. Choose \"Not set\" to show the first-time setup picker again.",
+    "options": [
+      {
+        "value": "",
+        "label": "Not set (show setup)"
+      },
+      {
+        "value": "claude",
+        "label": "Claude Code"
+      },
+      {
+        "value": "codex",
+        "label": "Codex"
+      },
+      {
+        "value": "antigravity",
+        "label": "Antigravity"
+      },
+      {
+        "value": "opencode",
+        "label": "OpenCode"
+      }
+    ]
+  },
+  {
+    "type": "string",
+    "label": "Model override (leave blank for the agent's default)",
+    "property": "zia.chat.model",
+    "placeholder": "Default model (e.g. claude-sonnet-4-6, gpt-5.4)",
+    "defaultValue": "",
+    "conditions": [
+      {
+        "not": {
+          "property": "zia.chat.provider",
+          "value": ""
+        }
+      }
+    ]
+  },
+  {
+    "type": "string",
+    "label": "Sandbox folder (no writes or shell execution outside)",
+    "property": "zia.chat.sandbox-dir",
+    "placeholder": "Profile default (zia-chat-sandbox)",
+    "defaultValue": "",
+    "conditions": [
+      {
+        "not": {
+          "property": "zia.chat.provider",
+          "value": ""
+        }
+      }
+    ]
+  },
+  {
+    "type": "string",
+    "label": "Custom Claude Code CLI path (optional)",
+    "property": "zia.chat.claude-path",
+    "placeholder": "Auto-detect claude",
+    "defaultValue": "",
+    "conditions": [
+      {
+        "if": {
+          "property": "zia.chat.provider",
+          "value": "claude"
+        }
+      }
+    ]
+  },
+  {
+    "type": "string",
+    "label": "Custom Codex CLI path (optional)",
+    "property": "zia.chat.codex-path",
+    "placeholder": "Auto-detect codex",
+    "defaultValue": "",
+    "conditions": [
+      {
+        "if": {
+          "property": "zia.chat.provider",
+          "value": "codex"
+        }
+      }
+    ]
+  },
+  {
+    "type": "string",
+    "label": "Custom Antigravity CLI path (optional)",
+    "property": "zia.chat.agy-path",
+    "placeholder": "Auto-detect agy",
+    "defaultValue": "",
+    "conditions": [
+      {
+        "if": {
+          "property": "zia.chat.provider",
+          "value": "antigravity"
+        }
+      }
+    ]
+  },
+  {
+    "type": "string",
+    "label": "Custom OpenCode CLI path (optional)",
+    "property": "zia.chat.opencode-path",
+    "placeholder": "Auto-detect opencode",
+    "defaultValue": "",
+    "conditions": [
+      {
+        "if": {
+          "property": "zia.chat.provider",
+          "value": "opencode"
+        }
+      }
+    ]
+  },
+  {
+    "type": "separator",
     "label": "Install count",
     "id": "zia-section-install-count"
   },
