@@ -4,6 +4,12 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.210] — 2026-12-27
+
+### Fixed
+- **Rounded corners, outline, and active-card highlight on Essential Peek split panes (`src/css/28z-chat-pane.css`):**
+  - Raised selector specificity to match `01-page-card-and-toolbar.css` (`#tabbrowser-tabbox #tabbrowser-tabpanels`) so all four corners of both split cards round cleanly to `var(--zia-card-radius)` with proper `corner-shape: round`, card shadow, and active/inactive border outlines instead of inheriting the single-tab rule's flat top corners.
+
 ## [2.122.209] — 2026-12-27
 
 ### Improved

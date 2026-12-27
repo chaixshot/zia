@@ -523,13 +523,14 @@
 }
 
 /* ---------- Live Essential Peek side-by-side pane (matches Zia's native Dia split-pane cards) ---------- */
-#tabbrowser-tabpanels[data-zia-ess-peek="true"]:not([zen-split-view="true"]) {
+:root:not([inDOMFullscreen="true"]):not([popup-window]) #tabbrowser-tabbox #tabbrowser-tabpanels[data-zia-ess-peek="true"]:not([zen-split-view="true"]) {
   background-color: transparent !important;
   border-radius: var(--zia-card-radius, 12px) !important;
 
   & > .browserSidebarContainer.deck-selected:not([data-zia-ess-peek-pane="true"]) {
     inset: 0 calc(var(--zia-ess-peek-w, 38%) + var(--zia-card-gap, 6px)) 0 0 !important;
     border-radius: var(--zia-card-radius, 12px) !important;
+    corner-shape: round !important;
     clip-path: none !important;
     overflow: clip !important;
     box-shadow: var(--zia-card-shadow) !important;
@@ -537,8 +538,9 @@
     outline-offset: -1px !important;
     transition: outline-color 0.16s ease !important;
 
-    &[data-zia-ess-peek-active="true"] {
+    &[data-zia-ess-peek-active] {
       outline: 1px solid rgba(255, 255, 255, 0.16) !important;
+      outline-offset: -1px !important;
     }
 
     & :is(.browserStack, browser) {
@@ -552,7 +554,7 @@
   }
 }
 
-#tabbrowser-tabpanels[data-zia-ess-peek="true"] > .browserSidebarContainer[data-zia-ess-peek-pane="true"] {
+:root:not([inDOMFullscreen="true"]):not([popup-window]) #tabbrowser-tabbox #tabbrowser-tabpanels[data-zia-ess-peek="true"] > .browserSidebarContainer[data-zia-ess-peek-pane="true"] {
   display: flex !important;
   visibility: visible !important;
   opacity: 1;
@@ -561,6 +563,7 @@
   inset: 0 0 0 calc(100% - var(--zia-ess-peek-w, 38%)) !important;
   z-index: 1 !important;
   border-radius: var(--zia-card-radius, 12px) !important;
+  corner-shape: round !important;
   clip-path: none !important;
   overflow: clip !important;
   box-shadow: var(--zia-card-shadow) !important;
@@ -570,6 +573,7 @@
 
   &[data-zia-ess-peek-active="true"] {
     outline: 1px solid rgba(255, 255, 255, 0.16) !important;
+    outline-offset: -1px !important;
   }
 
   & :is(.browserStack, browser) {
@@ -582,11 +586,13 @@
   }
 }
 
-:root[zia-light] #tabbrowser-tabpanels[data-zia-ess-peek="true"] > .browserSidebarContainer:is(.deck-selected, [data-zia-ess-peek-pane="true"]) {
+:root[zia-light]:not([inDOMFullscreen="true"]):not([popup-window]) #tabbrowser-tabbox #tabbrowser-tabpanels[data-zia-ess-peek="true"] > .browserSidebarContainer:is(.deck-selected, [data-zia-ess-peek-pane="true"]) {
   outline: 1px solid rgba(0, 0, 0, 0.08) !important;
+  outline-offset: -1px !important;
 
-  &[data-zia-ess-peek-active="true"] {
+  &[data-zia-ess-peek-active] {
     outline: 1px solid rgba(0, 0, 0, 0.18) !important;
+    outline-offset: -1px !important;
   }
 }
 
