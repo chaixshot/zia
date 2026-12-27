@@ -13281,6 +13281,23 @@ zen-workspace-creation {
   }
 }
 
+/* Smooth Dia-style right-edge slide/expand when opening the AI Chat split pane */
+.browserSidebarContainer[zia-chat-expanding="true"] {
+  overflow: hidden !important;
+
+  & > .browserContainer {
+    overflow: hidden !important;
+  }
+
+  & > .browserContainer > .browserStack {
+    min-width: var(--zia-chat-expand-w, 0px) !important;
+  }
+
+  & > .browserContainer > .zia-pane-bar {
+    min-width: var(--zia-chat-expand-w, 0px) !important;
+  }
+}
+
 /* ---------- Circle-to-Search snip overlay triggered from Chat eye button ---------- */
 #zia-snip-overlay {
   position: fixed !important;

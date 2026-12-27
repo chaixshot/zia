@@ -38044,6 +38044,112 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     });
   }
 
+  let activeChatExpandRaf = 0;
+
+  function animateChatSplitExpand(splitter, chatTab, tree, targetSizes) {
+    if (activeChatExpandRaf) {
+      cancelAnimationFrame(activeChatExpandRaf);
+      activeChatExpandRaf = 0;
+    }
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    const children = tree?.children;
+    if (
+      reduced ||
+      !splitter ||
+      !children?.length ||
+      children.length < 2 ||
+      children.length !== targetSizes.length ||
+      typeof splitter.applyGridLayout !== "function"
+    ) {
+      for (let i = 0; i < (children?.length || 0); i++) {
+        children[i].sizeInParent = targetSizes[i];
+      }
+      try {
+        splitter?.applyGridLayout?.(tree);
+      } catch {}
+      return;
+    }
+
+    const lastIdx = children.length - 1;
+    const chatTarget = targetSizes[lastIdx];
+    const restTargetSum = Math.max(1, 100 - chatTarget);
+    const startChat = 0.5;
+    const startSizes = targetSizes.map((sz, i) =>
+      i === lastIdx ? startChat : (sz / restTargetSum) * (100 - startChat)
+    );
+
+    const chatContainer = chatTab?.linkedBrowser?.closest?.(".browserSidebarContainer") || null;
+    const panel = splitter.tabBrowserPanel;
+    const panelWidth = panel?.getBoundingClientRect?.().width || window.innerWidth;
+    const targetPx = Math.max(240, Math.round((panelWidth * chatTarget) / 100));
+
+    // Apply Frame-0 collapsed width immediately so the Chat pane never flashes at full width
+    for (let i = 0; i < children.length; i++) {
+      children[i].sizeInParent = startSizes[i];
+    }
+    panel?.setAttribute("zen-split-resizing", "true");
+    if (chatContainer) {
+      chatContainer.setAttribute("zia-chat-expanding", "true");
+      chatContainer.style.setProperty("--zia-chat-expand-w", `${targetPx}px`);
+      chatContainer.style.opacity = "0";
+    }
+    splitter.applyGridLayout(tree);
+
+    const DURATION_MS = 280;
+    const t0 = performance.now();
+    // Smooth quintic ease-out matching Dia's drawer feel (fast launch, silky landing)
+    const easeOut = (t) => 1 - Math.pow(1 - t, 4);
+
+    const finish = () => {
+      activeChatExpandRaf = 0;
+      for (let i = 0; i < children.length; i++) {
+        children[i].sizeInParent = targetSizes[i];
+      }
+      try {
+        splitter.applyGridLayout(tree);
+      } catch {}
+      panel?.removeAttribute("zen-split-resizing");
+      if (chatContainer) {
+        chatContainer.removeAttribute("zia-chat-expanding");
+        chatContainer.style.removeProperty("--zia-chat-expand-w");
+        chatContainer.style.removeProperty("opacity");
+      }
+      if (typeof scheduleRefreshPanes === "function") {
+        scheduleRefreshPanes();
+      } else if (typeof schedulePanes === "function") {
+        schedulePanes();
+      }
+    };
+
+    const tick = (now) => {
+      if (!chatTab || chatTab.closing || !chatContainer?.isConnected) {
+        finish();
+        return;
+      }
+      const raw = Math.min(1, (now - t0) / DURATION_MS);
+      const e = easeOut(raw);
+      for (let i = 0; i < children.length; i++) {
+        children[i].sizeInParent = startSizes[i] + (targetSizes[i] - startSizes[i]) * e;
+      }
+      if (chatContainer) {
+        chatContainer.style.opacity = String(Math.min(1, raw / 0.42).toFixed(3));
+      }
+      try {
+        splitter.applyGridLayout(tree);
+      } catch {
+        finish();
+        return;
+      }
+      if (raw < 1) {
+        activeChatExpandRaf = requestAnimationFrame(tick);
+      } else {
+        finish();
+      }
+    };
+
+    activeChatExpandRaf = requestAnimationFrame(tick);
+  }
+
   function openZiaChatSplit(initialPrompt = "", initialImage = null) {
     const currentTab = gBrowser.selectedTab;
     const userContextId = Number(currentTab?.getAttribute("usercontextid")) || 0;
@@ -38075,6 +38181,8 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
       !!splitter;
 
     let didSplit = false;
+    let expandTree = null;
+    let expandTargets = null;
     if (canSplitCurrent) {
       try {
         const viewData = splitter.currentView >= 0 ? splitter._data?.[splitter.currentView] : null;
@@ -38087,16 +38195,23 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
             splitter.splitTabs(groupTabs, "vsep", groupTabs.length - 1);
             didSplit = true;
           }
+          try {
+            const updatedView = splitter.currentView >= 0 ? splitter._data?.[splitter.currentView] : null;
+            const tree = updatedView?.layoutTree;
+            if (tree?.children?.length >= 2) {
+              expandTree = tree;
+              expandTargets = tree.children.map((c) => Number(c.sizeInParent) || 100 / tree.children.length);
+            }
+          } catch {}
         } else if (typeof splitter.splitTabs === "function") {
           splitter.splitTabs([currentTab, chatTab], "vsep", 1);
           didSplit = true;
           try {
             const newView = splitter.currentView >= 0 ? splitter._data?.[splitter.currentView] : null;
             const tree = newView?.layoutTree;
-            if (tree?.children?.length === 2 && typeof splitter.applyGridLayout === "function") {
-              tree.children[0].sizeInParent = 62;
-              tree.children[1].sizeInParent = 38;
-              splitter.applyGridLayout(tree);
+            if (tree?.children?.length === 2) {
+              expandTree = tree;
+              expandTargets = [62, 38];
             }
           } catch {}
         }
@@ -38106,8 +38221,15 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     }
 
     gBrowser.selectedTab = chatTab;
-    if (didSplit && typeof scheduleRefreshPanes === "function") {
+    if (didSplit && typeof refreshPanes === "function") {
+      try {
+        refreshPanes();
+      } catch {}
+    } else if (didSplit && typeof scheduleRefreshPanes === "function") {
       scheduleRefreshPanes();
+    }
+    if (didSplit && expandTree && expandTargets) {
+      animateChatSplitExpand(splitter, chatTab, expandTree, expandTargets);
     }
     setTimeout(() => {
       try {
