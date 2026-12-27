@@ -1,5 +1,7 @@
   /* ---------- Dia-style top-bar Add button, popover & split-tab Chat pane ---------- */
   const ZIA_CHAT_URL = "chrome://sine/content/zia/chat/index.html";
+  const ZIA_CHAT_ICON_URL =
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e6e8ec' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z'/%3E%3C/svg%3E";
   const ZIA_AGY_MODULE_URL = "chrome://sine/content/zia/actors/ZiaAgyClient.sys.mjs";
   const ZIA_SNIP_WIDGET_ID = "zia-circle-snip-button";
   const ZIA_CHAT_HISTORY_MAX_THREADS = 100;
@@ -955,6 +957,32 @@
     }
   }
 
+  function syncChatTabChrome(tab, doc = null) {
+    if (!tab || tab.closing) {
+      return;
+    }
+    const resolvedDoc = doc || tab.linkedBrowser?.contentDocument;
+    const title = (resolvedDoc?.title || "").trim() || "New Chat";
+    try {
+      if (typeof gBrowser._setTabLabel === "function") {
+        gBrowser._setTabLabel(tab, title);
+      } else {
+        tab.label = title;
+      }
+    } catch {
+      try {
+        tab.label = title;
+      } catch {}
+    }
+    try {
+      const iconHref =
+        resolvedDoc?.querySelector?.('link[rel~="icon"]')?.getAttribute?.("href") || ZIA_CHAT_ICON_URL;
+      if (iconHref && !tab.getAttribute("image")) {
+        gBrowser.setIcon?.(tab, iconHref);
+      }
+    } catch {}
+  }
+
   function attachZiaChatDoc(doc) {
     if (!doc || ZIA_CHAT_DOCS.has(doc)) {
       return;
@@ -971,6 +999,10 @@
       pushStatusToZiaChat(doc);
       pushHistoryToZiaChat(doc);
       try {
+        const ownerTab = browser ? gBrowser.getTabForBrowser?.(browser) : null;
+        if (ownerTab) {
+          syncChatTabChrome(ownerTab, doc);
+        }
         const container = browser?.closest?.(".browserSidebarContainer");
         if (container && typeof updatePaneBar === "function") {
           updatePaneBar(container);
@@ -1009,6 +1041,10 @@
         }
       } catch {}
       try {
+        const ownerTab = browser ? gBrowser.getTabForBrowser?.(browser) : null;
+        if (ownerTab) {
+          syncChatTabChrome(ownerTab, doc);
+        }
         const container = browser?.closest?.(".browserSidebarContainer");
         if (container && typeof updatePaneBar === "function") {
           updatePaneBar(container);
@@ -2320,6 +2356,7 @@
     }
     const browser = chatTab.linkedBrowser;
     syncNewTabBrowserTransparency(browser, ZIA_CHAT_URL);
+    syncChatTabChrome(chatTab, browser?.contentDocument);
     if (initialImage && browser) {
       ZIA_CHAT_PENDING_IMAGES.set(browser, initialImage);
     }

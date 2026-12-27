@@ -4,6 +4,12 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.194] — 2026-12-27
+
+### Fixed
+- **Sidebar tab label & icon on preloaded Zia Chat tabs (`src/js/28z-chat-pane.js`):**
+  - Added `syncChatTabChrome()` to explicitly set the tab label (`New Chat` or the active conversation title) and chat-bubble favicon when opening a preloaded Chat tab with `skipLoad: true` (and on subsequent title updates), eliminating the `sine/content/...` fallback label and missing icon in the sidebar.
+
 ## [2.122.193] — 2026-12-27
 
 ### Improved
