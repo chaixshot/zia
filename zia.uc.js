@@ -38647,21 +38647,6 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
   }
 
   function installZiaCircleSnipWidget() {
-    const bindNode = (node) => {
-      if (!node || node.__ziaSnipBound) {
-        return;
-      }
-      node.__ziaSnipBound = true;
-      node.addEventListener("command", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        const ownerDoc = node.ownerDocument || event.target?.ownerDocument;
-        const ownerWin = ownerDoc?.defaultView;
-        if (ownerDoc && ownerWin) {
-          ownerDoc.dispatchEvent(new ownerWin.CustomEvent("Zia:ToggleToolbarSnip"));
-        }
-      });
-    };
     try {
       if (typeof CustomizableUI === "undefined") {
         return;
@@ -38674,9 +38659,7 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
           defaultArea: CustomizableUI.AREA_NAVBAR,
           label: "Circle to Snip",
           tooltiptext: "Circle anything on screen to add to Zia Chat",
-          onCreated(node) {
-            bindNode(node);
-          },
+          onCommand() {},
         });
       }
       const placedPref = "zia.snip-button.placed";
@@ -38698,7 +38681,6 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
           Services.prefs.setBoolPref(placedPref, true);
         } catch {}
       }
-      bindNode(document.getElementById(ZIA_SNIP_WIDGET_ID));
     } catch (err) {
       noteError("chat pane: create snip widget", err);
     }
@@ -38756,6 +38738,16 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
         startChatCircleSnip(null);
       }
     };
+    const onToolbarSnipCommand = (event) => {
+      const btn = event.target?.closest?.(`#${ZIA_SNIP_WIDGET_ID}`);
+      if (!btn || root.hasAttribute("customizing")) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      onToolbarSnipToggle();
+    };
+    document.addEventListener("command", onToolbarSnipCommand, true);
     document.addEventListener("Zia:ToggleToolbarSnip", onToolbarSnipToggle);
     document.addEventListener("mousedown", onDocMouseDown, true);
     window.addEventListener("keydown", onWinKeyDown, true);
@@ -38786,6 +38778,7 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
         gBrowser.tabContainer.removeEventListener("TabOpen", onContextChange);
         gBrowser.tabContainer.removeEventListener("TabClose", onContextChange);
         gBrowser.tabContainer.removeEventListener("TabAttrModified", onContextChange);
+        document.removeEventListener("command", onToolbarSnipCommand, true);
         document.removeEventListener("Zia:ToggleToolbarSnip", onToolbarSnipToggle);
         document.removeEventListener("mousedown", onDocMouseDown, true);
         window.removeEventListener("keydown", onWinKeyDown, true);

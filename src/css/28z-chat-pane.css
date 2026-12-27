@@ -435,6 +435,9 @@
 #zia-circle-snip-button {
   list-style-image: url("chrome://sine/content/zia/icons/circle-snip.svg") !important;
   -moz-context-properties: fill, fill-opacity !important;
+  -moz-window-dragging: no-drag !important;
+  app-region: no-drag !important;
+  pointer-events: auto !important;
 }
 
 /* ---------- Zen Library-style media preview lightbox (New Tab & Chat attachments) ---------- */
