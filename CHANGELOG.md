@@ -4,6 +4,12 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.215] — 2026-12-27
+
+### Fixed
+- **Reverted `#PersonalToolbar { display: none }` in split view (`src/css/12-split-panes-and-bottom-address-bar.css`):**
+  - Removed `display: none !important` on `#PersonalToolbar` under `:root[zia-split="true"]` because collapsing `#PersonalToolbar` to 0 width triggered Firefox's `PlacesToolbar` overflow handler and hid bookmarks after leaving split view.
+
 ## [2.122.214] — 2026-12-27
 
 ### Fixed
