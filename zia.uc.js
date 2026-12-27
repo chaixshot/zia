@@ -39854,8 +39854,10 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
   function setEssentialPeekSide(side) {
     ziaEssentialPeekSide = side === "left" ? "left" : "right";
     const tp = gBrowser?.tabpanels;
-    if (tp && activeEssentialPeek) {
-      tp.setAttribute("data-zia-ess-peek-side", ziaEssentialPeekSide);
+    const tb = document.getElementById("tabbrowser-tabbox");
+    if (activeEssentialPeek) {
+      tp?.setAttribute("data-zia-ess-peek-side", ziaEssentialPeekSide);
+      tb?.setAttribute("data-zia-ess-peek-side", ziaEssentialPeekSide);
     }
   }
 
@@ -39881,10 +39883,13 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
 
   function applyEssentialPeekWidth(ratio) {
     const tp = gBrowser?.tabpanels;
+    const tb = document.getElementById("tabbrowser-tabbox");
     if (!tp) return;
     const clamped = Math.max(0.22, Math.min(0.66, Number(ratio) || 0.38));
     ziaEssentialPeekRatio = clamped;
-    tp.style.setProperty("--zia-ess-peek-w", `${(clamped * 100).toFixed(2)}%`);
+    const pct = `${(clamped * 100).toFixed(2)}%`;
+    tp.style.setProperty("--zia-ess-peek-w", pct);
+    tb?.style.setProperty("--zia-ess-peek-w", pct);
     if (activeEssentialPeek) {
       activeEssentialPeek.ratio = clamped;
     }
@@ -39925,6 +39930,13 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
       cur.container?.removeAttribute("data-zia-ess-peek-pane");
       cur.container?.removeAttribute("data-zia-ess-peek-active");
       cur.container?.style?.removeProperty("opacity");
+      const tb = document.getElementById("tabbrowser-tabbox");
+      if (tb) {
+        tb.removeAttribute("data-zia-ess-peek");
+        tb.removeAttribute("data-zia-ess-peek-side");
+        tb.removeAttribute("data-zia-ess-peek-resizing");
+        tb.style.removeProperty("--zia-ess-peek-w");
+      }
       if (tp) {
         tp.removeAttribute("data-zia-ess-peek");
         tp.removeAttribute("data-zia-ess-peek-side");
@@ -40019,16 +40031,24 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     } catch {}
 
     // Drag-resize handle between the main page and the Essential peek pane
+    // Mounted on #tabbrowser-tabbox (NOT inside <tabpanels>, which is a XUL
+    // deck that hides and ignores pointer events on non-.deck-selected children).
+    const tb = document.getElementById("tabbrowser-tabbox") || tp.parentNode;
     const splitter = document.createElementNS(XHTML_NS, "div");
     splitter.className = "zia-ess-peek-splitter";
     splitter.title = "Drag to resize";
 
     let stopResize = null;
-    splitter.addEventListener("mousedown", (event) => {
+    splitter.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) return;
       event.preventDefault();
       event.stopPropagation();
+      const pointerId = event.pointerId;
+      try {
+        splitter.setPointerCapture(pointerId);
+      } catch {}
       tp.setAttribute("data-zia-ess-peek-resizing", "true");
+      tb?.setAttribute("data-zia-ess-peek-resizing", "true");
       const tpRect = tp.getBoundingClientRect();
       let rafId = 0;
       let latestX = event.clientX;
@@ -40042,6 +40062,7 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
         applyEssentialPeekWidth(nextRatio);
       };
       const onMove = (ev) => {
+        if (ev.pointerId !== pointerId) return;
         latestX = ev.clientX;
         if (!rafId) rafId = requestAnimationFrame(applyX);
       };
@@ -40050,11 +40071,16 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
           cancelAnimationFrame(rafId);
           rafId = 0;
         }
-        document.removeEventListener("mousemove", onMove, true);
-        document.removeEventListener("mouseup", finish, true);
+        try {
+          splitter.releasePointerCapture(pointerId);
+        } catch {}
+        window.removeEventListener("pointermove", onMove, true);
+        window.removeEventListener("pointerup", finish, true);
+        window.removeEventListener("pointercancel", finish, true);
         window.removeEventListener("blur", finish);
         window.setCursor("auto");
         tp.removeAttribute("data-zia-ess-peek-resizing");
+        tb?.removeAttribute("data-zia-ess-peek-resizing");
         stopResize = null;
         if (typeof schedulePanes === "function") {
           schedulePanes();
@@ -40062,8 +40088,9 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
       };
       stopResize = finish;
       window.setCursor("ew-resize");
-      document.addEventListener("mousemove", onMove, true);
-      document.addEventListener("mouseup", finish, true);
+      window.addEventListener("pointermove", onMove, true);
+      window.addEventListener("pointerup", finish, true);
+      window.addEventListener("pointercancel", finish, true);
       window.addEventListener("blur", finish, { once: true });
     });
 
@@ -40077,7 +40104,9 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
 
     container.setAttribute("data-zia-ess-peek-pane", "true");
     container.classList.add("deck-selected");
-    tp.append(splitter);
+    tb?.append(splitter);
+    tb?.setAttribute("data-zia-ess-peek-side", ziaEssentialPeekSide);
+    tb?.setAttribute("data-zia-ess-peek", "true");
     tp.setAttribute("data-zia-ess-peek-side", ziaEssentialPeekSide);
     tp.setAttribute("data-zia-ess-peek", "true");
 
@@ -40105,7 +40134,9 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
       }
     } else {
       const startRatio = 0.02;
-      tp.style.setProperty("--zia-ess-peek-w", `${(startRatio * 100).toFixed(2)}%`);
+      const startPct = `${(startRatio * 100).toFixed(2)}%`;
+      tp.style.setProperty("--zia-ess-peek-w", startPct);
+      tb?.style.setProperty("--zia-ess-peek-w", startPct);
       container.style.opacity = "0";
       if (typeof refreshPanes === "function") {
         refreshPanes();
@@ -40120,7 +40151,9 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
         }
         const raw = Math.min(1, (now - t0) / DURATION_MS);
         const curRatio = startRatio + (targetRatio - startRatio) * easeOut(raw);
-        tp.style.setProperty("--zia-ess-peek-w", `${(curRatio * 100).toFixed(2)}%`);
+        const curPct = `${(curRatio * 100).toFixed(2)}%`;
+        tp.style.setProperty("--zia-ess-peek-w", curPct);
+        tb?.style.setProperty("--zia-ess-peek-w", curPct);
         container.style.opacity = String(Math.min(1, raw / 0.45).toFixed(3));
         if (raw < 1) {
           state.animRaf = requestAnimationFrame(tick);

@@ -640,24 +640,31 @@
   }
 }
 
+#tabbrowser-tabbox[data-zia-ess-peek="true"] {
+  position: relative !important;
+}
+
 #tabbrowser-tabpanels[data-zia-ess-peek-resizing="true"] > .browserSidebarContainer {
   pointer-events: none !important;
+  user-select: none !important;
 }
 
 .zia-ess-peek-splitter {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(100% - var(--zia-ess-peek-w, 38%) - var(--zia-card-gap, 6px));
-  width: max(var(--zia-card-gap, 6px), 6px);
-  z-index: 3;
-  cursor: ew-resize;
-  display: grid;
-  place-items: center;
+  position: absolute !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  left: calc(100% - var(--zia-ess-peek-w, 38%) - var(--zia-card-gap, 6px) / 2) !important;
+  transform: translateX(-50%) !important;
+  width: 12px !important;
+  z-index: 6 !important;
+  pointer-events: auto !important;
+  cursor: ew-resize !important;
+  display: grid !important;
+  place-items: center !important;
 }
 
-#tabbrowser-tabpanels[data-zia-ess-peek="true"][data-zia-ess-peek-side="left"] > .zia-ess-peek-splitter {
-  left: var(--zia-ess-peek-w, 38%);
+#tabbrowser-tabbox[data-zia-ess-peek="true"][data-zia-ess-peek-side="left"] > .zia-ess-peek-splitter {
+  left: calc(var(--zia-ess-peek-w, 38%) + var(--zia-card-gap, 6px) / 2) !important;
 }
 
 .zia-ess-peek-splitter::before {
@@ -665,13 +672,13 @@
   width: 3px;
   height: 36px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.3);
   opacity: 0;
   transition: opacity 140ms ease, height 140ms ease;
 }
 
 .zia-ess-peek-splitter:hover::before,
-#tabbrowser-tabpanels[data-zia-ess-peek-resizing="true"] .zia-ess-peek-splitter::before {
+#tabbrowser-tabbox[data-zia-ess-peek-resizing="true"] > .zia-ess-peek-splitter::before {
   opacity: 1;
   height: 52px;
 }

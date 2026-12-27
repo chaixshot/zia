@@ -4,6 +4,12 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.212] — 2026-12-27
+
+### Fixed
+- **Essential Peek split-divider resizing (`src/js/28z-chat-pane.js`, `src/css/28z-chat-pane.css`):**
+  - Mounted `.zia-ess-peek-splitter` on `#tabbrowser-tabbox` instead of directly inside `#tabbrowser-tabpanels` (Gecko's XUL `<tabpanels>` deck skipped painting and hit-testing non-`.deck-selected` children), widened the grab target to 12px centered over the 6px gap, and switched to pointer capture (`pointerdown`/`pointermove`/`pointerup`) so dragging smoothly resizes the split on both right and left sides.
+
 ## [2.122.211] — 2026-12-27
 
 ### Added
