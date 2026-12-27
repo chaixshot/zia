@@ -1023,7 +1023,7 @@ body {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 0;
   border-radius: 9px;
   transition: background-color 110ms var(--nt-ease);
 }
@@ -1045,11 +1045,26 @@ body {
   color: var(--nt-text);
   font: inherit;
   text-align: left;
-  padding: 7px 6px 7px 9px;
+  padding: 7px 10px 7px 9px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  transition: padding-right 130ms var(--nt-ease);
+}
+
+.hp-row:hover .hp-row-main,
+.hp-row:focus-within .hp-row-main {
+  padding-right: 4px;
+}
+
+.hp-row-text {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  cursor: pointer;
 }
 
 .hp-row-title {
@@ -1071,12 +1086,65 @@ body {
   white-space: nowrap;
 }
 
+.hp-row-icons {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: none;
+  padding-inline: 3px;
+}
+
+.hp-icon-tile {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.28),
+    0 0 0 1px rgba(255, 255, 255, 0.18);
+  display: grid;
+  place-items: center;
+  margin-inline: -3px;
+  overflow: hidden;
+  transition: transform 180ms var(--nt-spring);
+}
+
+:root[data-theme="light"] .hp-icon-tile {
+  background: rgba(255, 255, 255, 0.98);
+  box-shadow:
+    0 1.5px 5px rgba(15, 20, 30, 0.14),
+    0 0 0 1px rgba(15, 20, 30, 0.08);
+}
+
+.hp-icon-tile:nth-child(odd) {
+  transform: rotate(-3deg);
+}
+
+.hp-icon-tile:nth-child(even) {
+  transform: rotate(3deg) translateY(-1px);
+}
+
+.hp-row:hover .hp-icon-tile:nth-child(odd) {
+  transform: rotate(-4deg) translateY(-0.5px);
+}
+
+.hp-row:hover .hp-icon-tile:nth-child(even) {
+  transform: rotate(4deg) translateY(-1.5px);
+}
+
+.hp-icon-tile img {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  display: block;
+}
+
 .hp-row-delete {
   appearance: none;
   flex: none;
-  width: 24px;
+  width: 0;
   height: 24px;
-  margin-right: 6px;
+  margin-right: 0;
   padding: 0;
   border: 0;
   border-radius: 7px;
@@ -1084,14 +1152,24 @@ body {
   color: var(--nt-text-faint);
   display: grid;
   place-items: center;
+  overflow: hidden;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 110ms var(--nt-ease), background-color 110ms var(--nt-ease), color 110ms var(--nt-ease);
+  pointer-events: none;
+  transition:
+    width 130ms var(--nt-ease),
+    margin-right 130ms var(--nt-ease),
+    opacity 110ms var(--nt-ease),
+    background-color 110ms var(--nt-ease),
+    color 110ms var(--nt-ease);
 }
 
 .hp-row:hover .hp-row-delete,
 .hp-row:focus-within .hp-row-delete {
+  width: 24px;
+  margin-right: 6px;
   opacity: 1;
+  pointer-events: auto;
 }
 
 .hp-row-delete:hover {

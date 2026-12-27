@@ -23,6 +23,23 @@
     }
   }
 
+  function sanitizeHistoryIcon(raw) {
+    if (typeof raw !== "string") {
+      return "";
+    }
+    const s = raw.trim();
+    if (!s) {
+      return "";
+    }
+    if (/^(https?:|page-icon:|chrome:|resource:)/i.test(s) && s.length <= 2000) {
+      return s;
+    }
+    if (/^data:image\//i.test(s) && s.length <= 16384) {
+      return s;
+    }
+    return "";
+  }
+
   function sanitizeHistoryThread(raw) {
     if (!raw || typeof raw !== "object") {
       return null;
@@ -46,6 +63,7 @@
               title: String(x.title || "").slice(0, 200),
               url: String(x.url || "").slice(0, 1000),
               host: String(x.host || "").slice(0, 200),
+              icon: sanitizeHistoryIcon(x.icon),
             }))
         : [];
       const images = Array.isArray(t.images)

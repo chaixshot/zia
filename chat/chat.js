@@ -922,6 +922,7 @@
           title: t.title || "",
           url: t.url || "",
           host: t.host || "",
+          icon: t.icon || "",
         })),
         images: (m.images || []).map((im) => ({
           name: im.name || "image",
@@ -1133,7 +1134,12 @@
     const now = Date.now();
     const record = {
       promptText,
-      tabs: tabsForTurn.map((t) => ({ title: t.title || "", url: t.url || "", host: t.host || "" })),
+      tabs: tabsForTurn.map((t) => ({
+        title: t.title || "",
+        url: t.url || "",
+        host: t.host || "",
+        icon: t.icon || "",
+      })),
       images: images.map((im) => ({ name: im.name || "image", mimeType: im.mimeType || "" })),
       responseText: "",
       note: "",
@@ -1897,6 +1903,41 @@
     inputEl.focus();
   }
 
+  function collectThreadSiteIcons(thread, maxCount = 4) {
+    const sites = [];
+    const seen = new Set();
+    for (const turn of thread?.turns || []) {
+      for (const tab of turn?.tabs || []) {
+        if (!tab || typeof tab !== "object") continue;
+        const url = typeof tab.url === "string" ? tab.url.trim() : "";
+        let host = typeof tab.host === "string" ? tab.host.trim().toLowerCase().replace(/^www\./, "") : "";
+        if (!host && url) {
+          try {
+            host = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+          } catch {}
+        }
+        const key = host || url;
+        if (!key || seen.has(key)) continue;
+        const fallbackIcon = /^https?:\/\//i.test(url) ? `page-icon:${url}` : "";
+        const rawIcon = typeof tab.icon === "string" ? tab.icon.trim() : "";
+        const validIcon = /^(https?:|page-icon:|chrome:|resource:|data:image\/)/i.test(rawIcon) ? rawIcon : "";
+        const iconUrl = validIcon || fallbackIcon;
+        if (!iconUrl) continue;
+        seen.add(key);
+        sites.push({
+          key,
+          host: host || tab.title || url,
+          icon: iconUrl,
+          fallbackIcon,
+        });
+        if (sites.length >= maxCount) {
+          return sites;
+        }
+      }
+    }
+    return sites;
+  }
+
   function renderHistoryPopover() {
     if (!hpListEl) {
       return;
@@ -1954,6 +1995,8 @@
         const mainBtn = document.createElement("button");
         mainBtn.type = "button";
         mainBtn.className = "hp-row-main";
+        const textWrap = document.createElement("span");
+        textWrap.className = "hp-row-text";
         const titleEl = document.createElement("span");
         titleEl.className = "hp-row-title";
         titleEl.textContent = th.title || "Untitled chat";
@@ -1962,7 +2005,40 @@
         const turnCount = (th.turns || []).length;
         const rel = formatRelativeTime(th.updatedAt || th.createdAt);
         metaEl.textContent = `${rel} \u00b7 ${turnCount} ${turnCount === 1 ? "turn" : "turns"}`;
-        mainBtn.append(titleEl, metaEl);
+        textWrap.append(titleEl, metaEl);
+        mainBtn.append(textWrap);
+
+        const siteIcons = collectThreadSiteIcons(th, 4);
+        if (siteIcons.length) {
+          const iconsWrap = document.createElement("span");
+          iconsWrap.className = "hp-row-icons";
+          iconsWrap.setAttribute("aria-hidden", "true");
+          iconsWrap.title = siteIcons.map((s) => s.host).filter(Boolean).join(", ");
+          for (const site of siteIcons) {
+            const tile = document.createElement("span");
+            tile.className = "hp-icon-tile";
+            const img = document.createElement("img");
+            img.alt = "";
+            img.decoding = "async";
+            img.src = site.icon;
+            let triedFallback = false;
+            img.addEventListener("error", () => {
+              if (!triedFallback && site.fallbackIcon && img.src !== site.fallbackIcon) {
+                triedFallback = true;
+                img.src = site.fallbackIcon;
+                return;
+              }
+              tile.remove();
+              if (!iconsWrap.childElementCount) {
+                iconsWrap.remove();
+              }
+            });
+            tile.append(img);
+            iconsWrap.append(tile);
+          }
+          mainBtn.append(iconsWrap);
+        }
+
         mainBtn.addEventListener("click", () => openHistoryThread(th));
 
         const delBtn = document.createElement("button");
