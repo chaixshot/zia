@@ -3257,6 +3257,20 @@
   let activeEssentialPeek = null; // { tab, container, browser, splitter, ratio, animRaf, stopResize, onPanelsMouseDown }
   let ziaEssentialPeekRatio = 0.38;
   let ziaEssentialPeekFocused = false;
+  let ziaEssentialPeekSide = "right";
+
+  function setEssentialPeekSide(side) {
+    ziaEssentialPeekSide = side === "left" ? "left" : "right";
+    const tp = gBrowser?.tabpanels;
+    if (tp && activeEssentialPeek) {
+      tp.setAttribute("data-zia-ess-peek-side", ziaEssentialPeekSide);
+    }
+  }
+
+  function toggleEssentialPeekSide() {
+    setEssentialPeekSide(ziaEssentialPeekSide === "left" ? "right" : "left");
+    return ziaEssentialPeekSide;
+  }
 
   function isEssentialPeekFocused() {
     return !!activeEssentialPeek && ziaEssentialPeekFocused;
@@ -3321,6 +3335,7 @@
       cur.container?.style?.removeProperty("opacity");
       if (tp) {
         tp.removeAttribute("data-zia-ess-peek");
+        tp.removeAttribute("data-zia-ess-peek-side");
         tp.removeAttribute("data-zia-ess-peek-resizing");
         tp.style.removeProperty("--zia-ess-peek-w");
         for (const c of tp.querySelectorAll(":scope > .browserSidebarContainer[data-zia-ess-peek-active]")) {
@@ -3428,7 +3443,10 @@
       const applyX = () => {
         rafId = 0;
         if (!tpRect.width) return;
-        const nextRatio = (tpRect.right - latestX) / tpRect.width;
+        const nextRatio =
+          ziaEssentialPeekSide === "left"
+            ? (latestX - tpRect.left) / tpRect.width
+            : (tpRect.right - latestX) / tpRect.width;
         applyEssentialPeekWidth(nextRatio);
       };
       const onMove = (ev) => {
@@ -3468,6 +3486,7 @@
     container.setAttribute("data-zia-ess-peek-pane", "true");
     container.classList.add("deck-selected");
     tp.append(splitter);
+    tp.setAttribute("data-zia-ess-peek-side", ziaEssentialPeekSide);
     tp.setAttribute("data-zia-ess-peek", "true");
 
     const targetRatio = Math.max(0.22, Math.min(0.66, ziaEssentialPeekRatio || 0.38));

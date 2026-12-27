@@ -12629,14 +12629,24 @@
       }
       const beforeWasOwnSplit = !!(splitGroup && target.beforeNode === splitGroup);
 
-      // 1. Separate the dragged pane from the split view via Zen's splitter API
+      const isEssPeekOnlyDrop =
+        gBrowser.tabpanels?.getAttribute("data-zia-ess-peek") === "true" &&
+        gBrowser.tabpanels?.getAttribute("zen-split-view") !== "true";
+
+      // 1. Separate the dragged pane from the split view (or close Essential Peek)
       inAnimatedUnsplit = true;
       try {
-        const splitter = window.gZenViewSplitter;
-        if (typeof splitter?.removeTabFromGroup === "function") {
-          splitter.removeTabFromGroup(dragTab, undefined, { forUnsplit: true });
-        } else if (typeof splitter?.unsplitCurrentView === "function") {
-          splitter.unsplitCurrentView();
+        if (isEssPeekOnlyDrop) {
+          if (typeof closeEssentialPeek === "function") {
+            closeEssentialPeek();
+          }
+        } else {
+          const splitter = window.gZenViewSplitter;
+          if (typeof splitter?.removeTabFromGroup === "function") {
+            splitter.removeTabFromGroup(dragTab, undefined, { forUnsplit: true });
+          } else if (typeof splitter?.unsplitCurrentView === "function") {
+            splitter.unsplitCurrentView();
+          }
         }
       } catch (err) {
         noteError("split panes: unsplit into sidebar", err);
@@ -12652,66 +12662,81 @@
           if (dragTab.group) {
             gBrowser.ungroupTab?.(dragTab);
           }
-          window.gZenPinnedTabManager?.addToEssentials?.(dragTab);
+          if (!dragTab.hasAttribute("zen-essential")) {
+            window.gZenPinnedTabManager?.addToEssentials?.(dragTab);
+          }
           if (target.beforeTile?.isConnected && target.beforeTile !== dragTab) {
             gBrowser.moveTabBefore?.(dragTab, target.beforeTile);
           }
-        } else if (target.kind === "folder" && target.folder?.isConnected) {
-          const folder = target.folder;
-          const wasShut = isCollapsed(folder);
-          if (!dragTab.pinned && (folder.pinned || !target.below)) {
-            gBrowser.pinTab(dragTab);
-          } else if (dragTab.pinned && !folder.pinned && target.below) {
-            gBrowser.unpinTab(dragTab);
-          }
-          if (typeof folder.addTabs === "function") {
-            folder.addTabs([dragTab]);
-          } else {
-            folder.querySelector(":scope > .tab-group-container")?.appendChild(dragTab);
-          }
-          if (wasShut) {
-            folder.collapsed = true;
-            try {
-              window.gZenFolders?.on_TabGroupCollapse?.({ target: folder });
-            } catch {}
-            landedEl = headerOf(folder) || folder;
-            landedInCollapsedFolder = true;
-          }
         } else {
-          const wantPinned = !target.below;
-          if (wantPinned && !dragTab.pinned) {
-            gBrowser.pinTab(dragTab);
-          } else if (!wantPinned && dragTab.pinned) {
-            gBrowser.unpinTab(dragTab);
+          if (dragTab.hasAttribute("zen-essential")) {
+            if (typeof window.gZenPinnedTabManager?.removeEssentials === "function") {
+              window.gZenPinnedTabManager.removeEssentials([dragTab]);
+            } else {
+              dragTab.removeAttribute("zen-essential");
+              gBrowser.unpinTab(dragTab);
+            }
           }
-
-          if (target.folder?.isConnected) {
+          if (target.kind === "folder" && target.folder?.isConnected) {
             const folder = target.folder;
+            const wasShut = isCollapsed(folder);
+            if (!dragTab.pinned && (folder.pinned || !target.below)) {
+              gBrowser.pinTab(dragTab);
+            } else if (dragTab.pinned && !folder.pinned && target.below) {
+              gBrowser.unpinTab(dragTab);
+            }
             if (typeof folder.addTabs === "function") {
               folder.addTabs([dragTab]);
             } else {
               folder.querySelector(":scope > .tab-group-container")?.appendChild(dragTab);
             }
-            if (target.beforeNode?.isConnected && target.beforeNode !== dragTab && folder.contains(target.beforeNode)) {
-              gBrowser.moveTabBefore?.(dragTab, target.beforeNode);
+            if (wasShut) {
+              folder.collapsed = true;
+              try {
+                window.gZenFolders?.on_TabGroupCollapse?.({ target: folder });
+              } catch {}
+              landedEl = headerOf(folder) || folder;
+              landedInCollapsedFolder = true;
             }
           } else {
-            if (dragTab.group) {
-              gBrowser.ungroupTab?.(dragTab);
+            const wantPinned = !target.below;
+            if (wantPinned && !dragTab.pinned) {
+              gBrowser.pinTab(dragTab);
+            } else if (!wantPinned && dragTab.pinned) {
+              gBrowser.unpinTab(dragTab);
             }
-            const before = beforeWasOwnSplit
-              ? remainingSibling?.isConnected && remainingSibling !== dragTab
-                ? remainingSibling
-                : null
-              : target.beforeNode?.isConnected && target.beforeNode !== dragTab
-                ? target.beforeNode
-                : null;
-            if (before) {
-              gBrowser.moveTabBefore?.(dragTab, before);
-            } else if (!wantPinned) {
-              gBrowser.moveTabToEnd?.(dragTab);
+
+            if (target.folder?.isConnected) {
+              const folder = target.folder;
+              if (typeof folder.addTabs === "function") {
+                folder.addTabs([dragTab]);
+              } else {
+                folder.querySelector(":scope > .tab-group-container")?.appendChild(dragTab);
+              }
+              if (target.beforeNode?.isConnected && target.beforeNode !== dragTab && folder.contains(target.beforeNode)) {
+                gBrowser.moveTabBefore?.(dragTab, target.beforeNode);
+              }
+            } else {
+              if (dragTab.group) {
+                gBrowser.ungroupTab?.(dragTab);
+              }
+              const before = beforeWasOwnSplit
+                ? remainingSibling?.isConnected && remainingSibling !== dragTab
+                  ? remainingSibling
+                  : null
+                : target.beforeNode?.isConnected && target.beforeNode !== dragTab
+                  ? target.beforeNode
+                  : null;
+              if (before) {
+                gBrowser.moveTabBefore?.(dragTab, before);
+              } else if (!wantPinned) {
+                gBrowser.moveTabToEnd?.(dragTab);
+              }
             }
           }
+        }
+        if (isEssPeekOnlyDrop && dragTab.isConnected && !dragTab.closing) {
+          gBrowser.selectedTab = dragTab;
         }
         gBrowser.tabContainer?._invalidateCachedTabs?.();
       } catch (err) {
@@ -12850,6 +12875,27 @@
     const performLiveSwap = (targetContainer) => {
       const now = performance.now();
       if (now < nextSwapAllowedAt) {
+        return;
+      }
+      const isEssPeekOnlySwap =
+        gBrowser.tabpanels?.getAttribute("data-zia-ess-peek") === "true" &&
+        gBrowser.tabpanels?.getAttribute("zen-split-view") !== "true";
+      if (isEssPeekOnlySwap) {
+        try {
+          cleanupSiblingSlide(targetContainer);
+          const fromRect = targetContainer.getBoundingClientRect();
+          if (typeof toggleEssentialPeekSide === "function") {
+            toggleEssentialPeekSide();
+          }
+          swapHistory.push(["ess-peek-side"]);
+          const toRect = targetContainer.getBoundingClientRect();
+          nextSwapAllowedAt = now + 240;
+          refreshOtherPanes();
+          animateSiblingShift(targetContainer, fromRect, toRect);
+          schedulePanes();
+        } catch (err) {
+          noteError("split panes: essential peek live swap", err);
+        }
         return;
       }
       try {
@@ -13061,23 +13107,37 @@
       if (cancelled && swapHistory.length) {
         cleanupAllSiblingSlides();
         try {
-          const splitter = window.gZenViewSplitter;
-          const viewData = splitter?._data?.[splitter?.currentView];
-          if (splitter && viewData?.layoutTree) {
-            for (let i = swapHistory.length - 1; i >= 0; i--) {
-              const [n1, n2] = swapHistory[i];
-              swapSplitNodes(splitter, n1, n2);
+          if (swapHistory[0]?.[0] === "ess-peek-side") {
+            if (swapHistory.length % 2 === 1 && typeof toggleEssentialPeekSide === "function") {
+              toggleEssentialPeekSide();
             }
-            splitter.applyGridLayout(viewData.layoutTree);
+            schedulePanes();
+          } else {
+            const splitter = window.gZenViewSplitter;
+            const viewData = splitter?._data?.[splitter?.currentView];
+            if (splitter && viewData?.layoutTree) {
+              for (let i = swapHistory.length - 1; i >= 0; i--) {
+                const [n1, n2] = swapHistory[i];
+                swapSplitNodes(splitter, n1, n2);
+              }
+              splitter.applyGridLayout(viewData.layoutTree);
+            }
           }
         } catch (err) {
           noteError("split panes: cancel revert", err);
         }
       } else if (swapHistory.length) {
         try {
-          const dragTab = gBrowser.getTabForBrowser(paneBrowser(container));
-          if (dragTab && gBrowser.selectedTab !== dragTab) {
-            gBrowser.selectedTab = dragTab;
+          if (swapHistory[0]?.[0] === "ess-peek-side") {
+            if (typeof setEssentialPeekFocused === "function") {
+              setEssentialPeekFocused(container.hasAttribute("data-zia-ess-peek-pane"));
+            }
+            schedulePanes();
+          } else {
+            const dragTab = gBrowser.getTabForBrowser(paneBrowser(container));
+            if (dragTab && gBrowser.selectedTab !== dragTab) {
+              gBrowser.selectedTab = dragTab;
+            }
           }
         } catch (err) {
           noteError("split panes: select after swap", err);
@@ -13235,9 +13295,6 @@
     grip.addEventListener("pointerdown", (event) => {
       event.stopPropagation();
       selectPane();
-      if (isEssPeekPane() || isEssPeekOnly()) {
-        return;
-      }
       startPaneDrag(container, grip, event);
     });
     bar.appendChild(grip);
@@ -39792,6 +39849,20 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
   let activeEssentialPeek = null; // { tab, container, browser, splitter, ratio, animRaf, stopResize, onPanelsMouseDown }
   let ziaEssentialPeekRatio = 0.38;
   let ziaEssentialPeekFocused = false;
+  let ziaEssentialPeekSide = "right";
+
+  function setEssentialPeekSide(side) {
+    ziaEssentialPeekSide = side === "left" ? "left" : "right";
+    const tp = gBrowser?.tabpanels;
+    if (tp && activeEssentialPeek) {
+      tp.setAttribute("data-zia-ess-peek-side", ziaEssentialPeekSide);
+    }
+  }
+
+  function toggleEssentialPeekSide() {
+    setEssentialPeekSide(ziaEssentialPeekSide === "left" ? "right" : "left");
+    return ziaEssentialPeekSide;
+  }
 
   function isEssentialPeekFocused() {
     return !!activeEssentialPeek && ziaEssentialPeekFocused;
@@ -39856,6 +39927,7 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
       cur.container?.style?.removeProperty("opacity");
       if (tp) {
         tp.removeAttribute("data-zia-ess-peek");
+        tp.removeAttribute("data-zia-ess-peek-side");
         tp.removeAttribute("data-zia-ess-peek-resizing");
         tp.style.removeProperty("--zia-ess-peek-w");
         for (const c of tp.querySelectorAll(":scope > .browserSidebarContainer[data-zia-ess-peek-active]")) {
@@ -39963,7 +40035,10 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
       const applyX = () => {
         rafId = 0;
         if (!tpRect.width) return;
-        const nextRatio = (tpRect.right - latestX) / tpRect.width;
+        const nextRatio =
+          ziaEssentialPeekSide === "left"
+            ? (latestX - tpRect.left) / tpRect.width
+            : (tpRect.right - latestX) / tpRect.width;
         applyEssentialPeekWidth(nextRatio);
       };
       const onMove = (ev) => {
@@ -40003,6 +40078,7 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     container.setAttribute("data-zia-ess-peek-pane", "true");
     container.classList.add("deck-selected");
     tp.append(splitter);
+    tp.setAttribute("data-zia-ess-peek-side", ziaEssentialPeekSide);
     tp.setAttribute("data-zia-ess-peek", "true");
 
     const targetRatio = Math.max(0.22, Math.min(0.66, ziaEssentialPeekRatio || 0.38));

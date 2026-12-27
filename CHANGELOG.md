@@ -4,6 +4,12 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.211] — 2026-12-27
+
+### Added
+- **6-dot grip dragging for Essential Peek split panes (`src/js/11-split-panes.js`, `src/js/28z-chat-pane.js`, `src/css/28z-chat-pane.css`):**
+  - Enabled Zia's full Dia split-pane drag physics (pendulum-tilted snapshot card, live sibling FLIP slide, Escape cancel revert, and automatic window-control re-docking) on both the Essential Peek pane and its paired main pane, allowing smooth left↔right side swapping (with matching left-side splitter resizing) as well as dragging either pane out into the sidebar.
+
 ## [2.122.210] — 2026-12-27
 
 ### Fixed

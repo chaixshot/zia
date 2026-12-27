@@ -551,6 +551,28 @@
     & browser[type="content"]:not([transparent="true"]) {
       background: var(--zia-pane-bg, var(--zia-page-loading-bg)) !important;
     }
+
+    &[zia-pane-drag-placeholder="true"] {
+      visibility: hidden !important;
+      opacity: 0 !important;
+
+      & .zia-pane-extensions,
+      & .zia-pane-extensions .unified-extensions-item {
+        visibility: hidden !important;
+      }
+    }
+
+    &[zia-pane-sibling-snap="true"] {
+      transition: none !important;
+    }
+
+    &[zia-pane-sibling-sliding="true"] {
+      transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+    }
+  }
+
+  &[data-zia-ess-peek-side="left"] > .browserSidebarContainer.deck-selected:not([data-zia-ess-peek-pane="true"]) {
+    inset: 0 0 0 calc(var(--zia-ess-peek-w, 38%) + var(--zia-card-gap, 6px)) !important;
   }
 }
 
@@ -571,7 +593,7 @@
   outline-offset: -1px !important;
   transition: outline-color 0.16s ease !important;
 
-  &[data-zia-ess-peek-active="true"] {
+  &[data-zia-ess-peek-active] {
     outline: 1px solid rgba(255, 255, 255, 0.16) !important;
     outline-offset: -1px !important;
   }
@@ -584,6 +606,28 @@
   & browser[type="content"]:not([transparent="true"]) {
     background: var(--zia-pane-bg, var(--zia-page-loading-bg)) !important;
   }
+
+  &[zia-pane-drag-placeholder="true"] {
+    visibility: hidden !important;
+    opacity: 0 !important;
+
+    & .zia-pane-extensions,
+    & .zia-pane-extensions .unified-extensions-item {
+      visibility: hidden !important;
+    }
+  }
+
+  &[zia-pane-sibling-snap="true"] {
+    transition: none !important;
+  }
+
+  &[zia-pane-sibling-sliding="true"] {
+    transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+  }
+}
+
+:root:not([inDOMFullscreen="true"]):not([popup-window]) #tabbrowser-tabbox #tabbrowser-tabpanels[data-zia-ess-peek="true"][data-zia-ess-peek-side="left"] > .browserSidebarContainer[data-zia-ess-peek-pane="true"] {
+  inset: 0 calc(100% - var(--zia-ess-peek-w, 38%)) 0 0 !important;
 }
 
 :root[zia-light]:not([inDOMFullscreen="true"]):not([popup-window]) #tabbrowser-tabbox #tabbrowser-tabpanels[data-zia-ess-peek="true"] > .browserSidebarContainer:is(.deck-selected, [data-zia-ess-peek-pane="true"]) {
@@ -610,6 +654,10 @@
   cursor: ew-resize;
   display: grid;
   place-items: center;
+}
+
+#tabbrowser-tabpanels[data-zia-ess-peek="true"][data-zia-ess-peek-side="left"] > .zia-ess-peek-splitter {
+  left: var(--zia-ess-peek-w, 38%);
 }
 
 .zia-ess-peek-splitter::before {
