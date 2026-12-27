@@ -41,12 +41,53 @@
 
   function splitContainers() {
     const panels = gBrowser.tabpanels;
-    if (panels?.getAttribute("zen-split-view") !== "true") {
+    if (!panels) {
       return [];
     }
-    return [...panels.querySelectorAll(":scope > .browserSidebarContainer[zen-split='true']")].filter(
-      (container) => !container.classList.contains("zen-glance-overlay")
-    );
+    const isZenSplit = panels.getAttribute("zen-split-view") === "true";
+    const isEssPeek = panels.getAttribute("data-zia-ess-peek") === "true";
+    if (isZenSplit) {
+      const list = [...panels.querySelectorAll(":scope > .browserSidebarContainer[zen-split='true']")].filter(
+        (container) => !container.classList.contains("zen-glance-overlay")
+      );
+      if (isEssPeek) {
+        const peek = panels.querySelector(":scope > .browserSidebarContainer[data-zia-ess-peek-pane='true']");
+        if (peek && !list.includes(peek)) {
+          list.push(peek);
+        }
+      }
+      return list;
+    }
+    if (isEssPeek) {
+      const peek = panels.querySelector(":scope > .browserSidebarContainer[data-zia-ess-peek-pane='true']");
+      const main =
+        gBrowser.selectedTab?.linkedBrowser?.closest?.(".browserSidebarContainer") ||
+        panels.querySelector(":scope > .browserSidebarContainer.deck-selected:not([data-zia-ess-peek-pane='true'])");
+      if (main && peek && main !== peek && !main.classList.contains("zen-glance-overlay")) {
+        return [main, peek];
+      }
+    }
+    return [];
+  }
+
+  function focusedSplitContainer(containers) {
+    if (!containers.length) {
+      return null;
+    }
+    const panels = gBrowser.tabpanels;
+    if (panels?.getAttribute("data-zia-ess-peek") === "true") {
+      if (typeof isEssentialPeekFocused === "function" && isEssentialPeekFocused()) {
+        const peek = containers.find((c) => c.hasAttribute("data-zia-ess-peek-pane"));
+        if (peek) {
+          return peek;
+        }
+      }
+      const nonPeek = containers.find((c) => c.classList.contains("deck-selected") && !c.hasAttribute("data-zia-ess-peek-pane"));
+      if (nonPeek) {
+        return nonPeek;
+      }
+    }
+    return containers.find((c) => c.classList.contains("deck-selected")) || containers[0];
   }
 
   function paneBrowser(container) {
@@ -1753,7 +1794,23 @@
     const bar = document.createElementNS(XHTML_NS, "div");
     bar.className = "zia-pane-bar";
     const tabOf = () => gBrowser.getTabForBrowser(paneBrowser(container));
+    const isEssPeekPane = () => container.hasAttribute("data-zia-ess-peek-pane");
+    const isEssPeekOnly = () =>
+      gBrowser.tabpanels?.getAttribute("data-zia-ess-peek") === "true" &&
+      gBrowser.tabpanels?.getAttribute("zen-split-view") !== "true";
     const selectPane = () => {
+      if (isEssPeekPane()) {
+        if (typeof setEssentialPeekFocused === "function") {
+          setEssentialPeekFocused(true);
+        }
+        try {
+          paneBrowser(container)?.focus();
+        } catch {}
+        return;
+      }
+      if (typeof setEssentialPeekFocused === "function") {
+        setEssentialPeekFocused(false);
+      }
       const tab = tabOf();
       if (tab && gBrowser.selectedTab !== tab) {
         gBrowser.selectedTab = tab;
@@ -1769,6 +1826,9 @@
     grip.addEventListener("pointerdown", (event) => {
       event.stopPropagation();
       selectPane();
+      if (isEssPeekPane() || isEssPeekOnly()) {
+        return;
+      }
       startPaneDrag(container, grip, event);
     });
     bar.appendChild(grip);
@@ -1867,6 +1927,12 @@
         }
         return;
       }
+      if (isEssPeekPane()) {
+        event.preventDefault();
+        event.stopPropagation();
+        selectPane();
+        return;
+      }
       selectPane();
       requestAnimationFrame(() => {
         placeOpenedAddressBar();
@@ -1891,6 +1957,21 @@
         "Separate from split view",
         () => {
           const tab = tabOf();
+          if (isEssPeekPane()) {
+            if (typeof closeEssentialPeek === "function") {
+              closeEssentialPeek();
+            }
+            if (tab?.isConnected && !tab.closing) {
+              gBrowser.selectedTab = tab;
+            }
+            return;
+          }
+          if (isEssPeekOnly()) {
+            if (typeof closeEssentialPeek === "function") {
+              closeEssentialPeek();
+            }
+            return;
+          }
           if (!tab) {
             return;
           }
@@ -1912,8 +1993,14 @@
     );
 
     bar.appendChild(
-      // Closes the pane's tab, as Dia's does
+      // Closes the pane's tab, as Dia's does (or closes the Essential peek without deleting the Essential tab)
       paneButton("close", "Close", () => {
+        if (isEssPeekPane()) {
+          if (typeof closeEssentialPeek === "function") {
+            closeEssentialPeek();
+          }
+          return;
+        }
         const tab = tabOf();
         if (tab && !tab.closing) {
           gBrowser.removeTab(tab);
@@ -2144,11 +2231,12 @@
       }
       updatePaneBar(container);
     }
-    const focused = containers.find((c) => c.classList.contains("deck-selected")) || containers[0];
+    const focused = focusedSplitContainer(containers);
     for (const container of containers) {
       const bar = container.querySelector(".zia-pane-bar");
       bar?.toggleAttribute("first", container === leftmost?.container);
       bar?.toggleAttribute("active", container === focused);
+      container.toggleAttribute("data-zia-ess-peek-active", container === focused);
     }
     placeWindowButtons(containers);
     placeOpenedAddressBar(containers);
@@ -2160,7 +2248,7 @@
   const extensionHomes = new Map();
 
   function placePaneExtensions(containers) {
-    const focused = containers.find((c) => c.classList.contains("deck-selected")) || containers[0];
+    const focused = focusedSplitContainer(containers);
     const slot = focused?.querySelector(".zia-pane-extensions");
     if (!slot) {
       return;
@@ -2202,7 +2290,7 @@
   }
 
   function placeOpenedAddressBar(containers = splitContainers()) {
-    const focused = containers.find((c) => c.classList.contains("deck-selected")) || containers[0];
+    const focused = focusedSplitContainer(containers);
     const bar = focused?.querySelector(".zia-pane-bar");
     if (!bar) {
       return;
@@ -2259,7 +2347,7 @@
     new MutationObserver(schedulePanes).observe(panels, {
       attributes: true,
       subtree: true,
-      attributeFilter: ["zen-split-view", "zen-split"],
+      attributeFilter: ["zen-split-view", "zen-split", "data-zia-ess-peek", "data-zia-ess-peek-pane"],
     });
     gBrowser.tabContainer.addEventListener("TabSelect", schedulePanes);
     window.addEventListener("beforecustomization", restorePaneExtensions);

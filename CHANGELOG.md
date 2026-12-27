@@ -4,6 +4,13 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.209] — 2026-12-27
+
+### Improved
+- **Unified Dia split-pane UI for Essential Peek (`src/js/11-split-panes.js`, `src/js/28z-chat-pane.js`, `src/css/28z-chat-pane.css`):**
+  - Replaced the bespoke Essential Peek header bar with Zia's native `.zia-pane-bar` and `:root[zia-split="true"]` split-card chrome so both the active tab and the peeked Essential tab share identical site-colored top bars, window-control docking, hover copy-link/site-settings controls, card rounding, outlines, and active/inactive bar dimming.
+  - Clicking `×` on the peeked Essential's split bar closes only the peek (keeping the Essential tab intact in `#zen-essentials`), and clicking `—` separates/switches directly to the full Essential tab.
+
 ## [2.122.208] — 2026-12-27
 
 ### Added
