@@ -38269,6 +38269,8 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
       return;
     }
 
+    const fromToolbar = !doc;
+
     const overlay = document.createElementNS(XHTML_NS, "div");
     overlay.id = "zia-snip-overlay";
 
@@ -38278,7 +38280,9 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     const hint = document.createElementNS(XHTML_NS, "div");
     hint.id = "zia-snip-hint";
     const hintText = document.createElementNS(XHTML_NS, "span");
-    hintText.textContent = "Circle anything to add to chat";
+    hintText.textContent = fromToolbar
+      ? "Circle anything to search or ask"
+      : "Circle anything to add to chat";
     const hintKbd = document.createElementNS(XHTML_NS, "span");
     hintKbd.className = "zia-snip-hint-kbd";
     hintKbd.textContent = "Esc";
@@ -38301,10 +38305,12 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     syncCanvasSize();
     const ctx = canvas.getContext("2d");
 
-    let phase = "idle"; // idle | drawing | morphing | capturing
+    let phase = "idle"; // idle | drawing | morphing | choosing | capturing
     let points = [];
     let rafId = 0;
     let disposed = false;
+    let actionBarEl = null;
+    let chosenRect = null;
 
     const roundRectPath = (c, x, y, w, h, r) => {
       const rad = Math.max(0, Math.min(r, w / 2, h / 2));
@@ -38524,7 +38530,53 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
       return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
     };
 
-    const finishWithRect = async (targetRect) => {
+    const makeSnipLensSvg = () => {
+      const svg = document.createElementNS(SVG_NS, "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("width", "15");
+      svg.setAttribute("height", "15");
+      svg.setAttribute("fill", "none");
+      svg.setAttribute("stroke", "currentColor");
+      svg.setAttribute("stroke-width", "1.95");
+      svg.setAttribute("stroke-linecap", "round");
+      svg.setAttribute("stroke-linejoin", "round");
+      svg.setAttribute("aria-hidden", "true");
+      for (const d of [
+        "M4 9V7a3 3 0 0 1 3-3h2",
+        "M15 4h2a3 3 0 0 1 3 3v2",
+        "M20 15v2a3 3 0 0 1-3 3h-2",
+        "M9 20H7a3 3 0 0 1-3-3v-2",
+      ]) {
+        const p = document.createElementNS(SVG_NS, "path");
+        p.setAttribute("d", d);
+        svg.append(p);
+      }
+      const c = document.createElementNS(SVG_NS, "circle");
+      c.setAttribute("cx", "12");
+      c.setAttribute("cy", "12");
+      c.setAttribute("r", "3.1");
+      svg.append(c);
+      return svg;
+    };
+
+    const makeSnipChatSvg = () => {
+      const svg = document.createElementNS(SVG_NS, "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("width", "15");
+      svg.setAttribute("height", "15");
+      svg.setAttribute("fill", "none");
+      svg.setAttribute("stroke", "currentColor");
+      svg.setAttribute("stroke-width", "1.9");
+      svg.setAttribute("stroke-linecap", "round");
+      svg.setAttribute("stroke-linejoin", "round");
+      svg.setAttribute("aria-hidden", "true");
+      const p = document.createElementNS(SVG_NS, "path");
+      p.setAttribute("d", "M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.8A8 8 0 1 1 21 12Z");
+      svg.append(p);
+      return svg;
+    };
+
+    const finishWithRect = async (targetRect, action = "chat") => {
       if (disposed) return;
       phase = "capturing";
       overlay.setAttribute("data-capturing", "true");
@@ -38536,28 +38588,114 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
       if (disposed) return;
 
       cancelChatCircleSnip(doc);
-      if (img?.base64) {
-        const imagePayload = {
-          name: img.name,
-          mimeType: img.mimeType,
-          base64: img.base64,
-        };
-        if (doc?.defaultView && !doc.defaultView.closed) {
-          dispatchChatEvent(doc, "ZiaChat:AddImage", imagePayload);
-          dispatchChatEvent(doc, "ZiaChat:Focus", {});
-        } else {
-          const existingTab = findVisibleChatTab();
-          const existingDoc = existingTab?.linkedBrowser?.contentDocument;
-          if (existingTab && existingDoc && isZiaChat(existingDoc.documentURI)) {
-            gBrowser.selectedTab = existingTab;
-            attachZiaChatDoc(existingDoc);
-            dispatchChatEvent(existingDoc, "ZiaChat:AddImage", imagePayload);
-            dispatchChatEvent(existingDoc, "ZiaChat:Focus", {});
-          } else {
-            openZiaChatSplit("", imagePayload);
+      if (!img?.base64) {
+        return;
+      }
+
+      if (action === "lens") {
+        try {
+          const rawBytes = atob(img.base64);
+          if (typeof submitGoogleLensUpload === "function") {
+            submitGoogleLensUpload(null, rawBytes, img.mimeType, img.name, "", true, false);
           }
+        } catch (err) {
+          noteError("circle snip: lens upload", err);
+        }
+        return;
+      }
+
+      const imagePayload = {
+        name: img.name,
+        mimeType: img.mimeType,
+        base64: img.base64,
+      };
+      if (doc?.defaultView && !doc.defaultView.closed) {
+        dispatchChatEvent(doc, "ZiaChat:AddImage", imagePayload);
+        dispatchChatEvent(doc, "ZiaChat:Focus", {});
+      } else {
+        const existingTab = findVisibleChatTab();
+        const existingDoc = existingTab?.linkedBrowser?.contentDocument;
+        if (existingTab && existingDoc && isZiaChat(existingDoc.documentURI)) {
+          gBrowser.selectedTab = existingTab;
+          attachZiaChatDoc(existingDoc);
+          dispatchChatEvent(existingDoc, "ZiaChat:AddImage", imagePayload);
+          dispatchChatEvent(existingDoc, "ZiaChat:Focus", {});
+        } else {
+          openZiaChatSplit("", imagePayload);
         }
       }
+    };
+
+    const showActionPopover = (targetRect) => {
+      if (disposed) return;
+      phase = "choosing";
+      chosenRect = targetRect;
+      overlay.setAttribute("data-choosing", "true");
+
+      const bar = document.createElementNS(XHTML_NS, "div");
+      bar.id = "zia-snip-actions";
+      bar.setAttribute("role", "toolbar");
+      bar.setAttribute("aria-label", "Circle to search actions");
+
+      const lensBtn = document.createElementNS(XHTML_NS, "button");
+      lensBtn.id = "zia-snip-action-lens";
+      lensBtn.type = "button";
+      lensBtn.className = "zia-snip-action-btn";
+      const lensLbl = document.createElementNS(XHTML_NS, "span");
+      lensLbl.textContent = "Lens";
+      lensBtn.append(makeSnipLensSvg(), lensLbl);
+      lensBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
+      lensBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        finishWithRect(targetRect, "lens");
+      });
+
+      const sep = document.createElementNS(XHTML_NS, "span");
+      sep.className = "zia-snip-action-sep";
+      sep.setAttribute("aria-hidden", "true");
+
+      const chatBtn = document.createElementNS(XHTML_NS, "button");
+      chatBtn.id = "zia-snip-action-chat";
+      chatBtn.type = "button";
+      chatBtn.className = "zia-snip-action-btn";
+      const chatLbl = document.createElementNS(XHTML_NS, "span");
+      chatLbl.textContent = "Ask in side chat";
+      chatBtn.append(makeSnipChatSvg(), chatLbl);
+      chatBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
+      chatBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        finishWithRect(targetRect, "chat");
+      });
+
+      bar.append(lensBtn, sep, chatBtn);
+      bar.addEventListener("pointerdown", (e) => e.stopPropagation());
+      overlay.appendChild(bar);
+      actionBarEl = bar;
+
+      // Measure & anchor centered below the circled cutout (flipping above if near the bottom edge)
+      const pillRect = bar.getBoundingClientRect();
+      const pillW = pillRect.width || 226;
+      const pillH = pillRect.height || 42;
+      const margin = 12;
+      const centerX = targetRect.x + targetRect.w / 2;
+      const left = Math.max(margin, Math.min(viewW - pillW - margin, Math.round(centerX - pillW / 2)));
+
+      const belowTop = Math.round(targetRect.y + targetRect.h + 12);
+      const aboveTop = Math.round(targetRect.y - pillH - 12);
+      let top = belowTop;
+      if (belowTop + pillH + margin > viewH) {
+        top = aboveTop >= margin ? aboveTop : Math.max(margin, viewH - pillH - 16);
+      }
+
+      bar.style.left = `${left}px`;
+      bar.style.top = `${top}px`;
+      requestAnimationFrame(() => {
+        if (!disposed && bar.isConnected) {
+          bar.setAttribute("data-open", "true");
+        }
+      });
     };
 
     const runMorphToRect = (rawPts) => {
@@ -38705,8 +38843,10 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
 
         if (elapsed < morphMs + holdMs) {
           rafId = requestAnimationFrame(tick);
+        } else if (fromToolbar) {
+          showActionPopover(rect);
         } else {
-          finishWithRect(rect);
+          finishWithRect(rect, "chat");
         }
       };
 
@@ -38714,6 +38854,14 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     };
 
     const onPointerDown = (event) => {
+      if (phase === "choosing") {
+        if (!actionBarEl?.contains(event.target)) {
+          event.preventDefault();
+          event.stopPropagation();
+          cancelChatCircleSnip(doc);
+        }
+        return;
+      }
       if (phase !== "idle") return;
       if (event.button !== 0) {
         event.preventDefault();
@@ -38770,6 +38918,15 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
         event.preventDefault();
         event.stopPropagation();
         cancelChatCircleSnip(doc);
+      } else if (phase === "choosing" && chosenRect && event.key === "Enter") {
+        event.preventDefault();
+        event.stopPropagation();
+        const focusedBtn = document.activeElement;
+        if (focusedBtn?.id === "zia-snip-action-lens") {
+          finishWithRect(chosenRect, "lens");
+        } else {
+          finishWithRect(chosenRect, "chat");
+        }
       }
     };
 

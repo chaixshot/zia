@@ -4,6 +4,12 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.213] — 2026-12-27
+
+### Added
+- **Toolbar Circle-to-Search action popup (`Lens` | `Ask in side chat`) (`src/js/28z-chat-pane.js`, `src/css/28z-chat-pane.css`):**
+  - Activating Circle to Search from the toolbar button now displays a Zia-styled frosted glass floating action pill directly beneath (or above) the circled selection with **Lens** (uploads the snipped region straight to Google Lens in a new tab) and **Ask in side chat** (attaches the snip into Zia side chat), while clicking outside or pressing `Esc` cancels cleanly. Snipping from inside the Chat composer continues to attach directly to that chat without an extra step.
+
 ## [2.122.212] — 2026-12-27
 
 ### Fixed
