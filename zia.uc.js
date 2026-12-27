@@ -4060,6 +4060,37 @@
     return parsed.schemeIs("http") || parsed.schemeIs("https") ? parsed.spec : null;
   }
 
+  const NAVIGABLE_SCHEMES = new Set([
+    "http",
+    "https",
+    "about",
+    "file",
+    "view-source",
+    "chrome",
+    "moz-extension",
+    "resource",
+  ]);
+
+  function normalizeNavigableUrl(raw) {
+    if (typeof raw !== "string") {
+      return null;
+    }
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      return null;
+    }
+    let parsed;
+    try {
+      parsed = Services.io.newURI(trimmed);
+    } catch {
+      return null;
+    }
+    if (!NAVIGABLE_SCHEMES.has(parsed.scheme)) {
+      return null;
+    }
+    return parsed.spec;
+  }
+
   function mixRgb(a, b, t) {
     return [0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * t));
   }
@@ -5106,13 +5137,12 @@
   }
 
   function navigateFromNewTab(doc, url, newTab = false) {
-    const safe = normalizeHttpUrl(url);
+    const safe = normalizeNavigableUrl(url);
     if (!safe) {
       return;
     }
     // Use system principal (matching Firefox's address bar / openTrustedLinkIn) so
-    // Gecko sends Sec-Fetch-Site: none instead of cross-site (which triggers Google AI Mode's
-    // external-query confirmation dialog). `normalizeHttpUrl` strictly restricts to http(s).
+    // about: / chrome: / file: pages load cleanly and Gecko sends Sec-Fetch-Site: none.
     const triggeringPrincipal = Services.scriptSecurityManager.getSystemPrincipal();
     if (newTab) {
       gBrowser.selectedTab = gBrowser.addTrustedTab(safe, {

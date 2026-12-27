@@ -1501,12 +1501,14 @@
     return svg;
   }
 
+  const BROWSER_SCHEME_RE = /^(https?:\/\/|about:[a-z0-9._-]+|chrome:\/\/|file:\/\/|view-source:|moz-extension:\/\/|resource:\/\/)/i;
+
   function looksLikeUrl(raw) {
     const text = raw.trim();
     if (!text || /\s/.test(text)) {
       return false;
     }
-    if (/^https?:\/\//i.test(text)) {
+    if (BROWSER_SCHEME_RE.test(text)) {
       return true;
     }
     if (/^localhost(:\d+)?(\/|$)/i.test(text)) {
@@ -2130,7 +2132,7 @@
       return;
     }
     if (looksLikeUrl(raw)) {
-      const target = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+      const target = BROWSER_SCHEME_RE.test(raw) ? raw : `https://${raw}`;
       request("navigate", { url: target, newTab });
     } else {
       request("search", { query: raw, newTab });
