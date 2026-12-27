@@ -17,6 +17,9 @@
   const sandboxBtn = document.getElementById("sandbox-btn");
   const sandboxLabel = document.getElementById("sandbox-label");
   const newChatBtn = document.getElementById("new-chat-btn");
+  const contextPickerEl = document.getElementById("context-picker");
+  const cpSearchEl = document.getElementById("cp-search");
+  const cpListEl = document.getElementById("cp-list");
 
   const composerSweep = document.getElementById("composer-sweep");
   const sweepBloomRect = document.getElementById("sweep-bloom-rect");
@@ -35,12 +38,25 @@
   let sweepRaf = 0;
   let sweepGeom = null;
   let visionEnabled = false;
-  let attachedImages = []; // [{ id, name, objectUrl }]
-  let chatContext = { siblingTitle: "", siblingUrl: "", workspaceIcons: [] };
+  let attachedImages = []; // [{ id, name, mimeType, base64, objectUrl }]
+  let attachedTabs = new Map(); // tabKey -> { key, title, url, host, icon }
+  let autoAttachedSiblingKey = null;
+  let dismissedSiblingKeys = new Set();
+  let pickerShowAllTabs = false;
+  let pickerShowAllDomains = false;
+  let chatContext = {
+    siblingTitle: "",
+    siblingUrl: "",
+    siblingTab: null,
+    workspaceIcons: [],
+    groups: [],
+    tabs: [],
+    domains: [],
+  };
   let agyStatus = { sandboxDir: "", sandboxName: "zia-chat-sandbox", agyFound: true, connected: false };
   let messages = [];
   let reqSeq = 0;
-  let activeTurn = null; // { requestId, promptText, bodyEl, noteEl, actionsEl, authRowEl, responseText, hasChunk }
+  let activeTurn = null; // { requestId, promptText, tabKeys, images, bodyEl, noteEl, actionsEl, authRowEl, responseText, hasChunk }
   const turnsById = new Map();
 
   function svgIcon(paths, size = 14) {
@@ -301,7 +317,11 @@
     const next = {
       siblingTitle: typeof ctx.siblingTitle === "string" ? ctx.siblingTitle.trim() : "",
       siblingUrl: typeof ctx.siblingUrl === "string" ? ctx.siblingUrl : "",
+      siblingTab: ctx.siblingTab && typeof ctx.siblingTab === "object" ? ctx.siblingTab : null,
       workspaceIcons: Array.isArray(ctx.workspaceIcons) ? ctx.workspaceIcons : [],
+      groups: Array.isArray(ctx.groups) ? ctx.groups : [],
+      tabs: Array.isArray(ctx.tabs) ? ctx.tabs : [],
+      domains: Array.isArray(ctx.domains) ? ctx.domains : [],
     };
     const nextJson = JSON.stringify(next);
     if (nextJson === lastContextJson) {
@@ -309,7 +329,38 @@
     }
     lastContextJson = nextJson;
     chatContext = next;
+
+    // Sync metadata for any already-attached tabs and drop closed tabs
+    const liveByKey = new Map(next.tabs.map((t) => [t.key, t]));
+    if (next.siblingTab?.key) {
+      liveByKey.set(next.siblingTab.key, next.siblingTab);
+    }
+    for (const [k] of [...attachedTabs]) {
+      const fresh = liveByKey.get(k);
+      if (fresh) {
+        attachedTabs.set(k, fresh);
+      } else {
+        attachedTabs.delete(k);
+      }
+    }
+
+    // Auto-attach the adjacent sibling webpage when opening Chat next to a tab
+    const sib = next.siblingTab;
+    if (sib?.key && !dismissedSiblingKeys.has(sib.key)) {
+      if (autoAttachedSiblingKey && autoAttachedSiblingKey !== sib.key && attachedTabs.has(autoAttachedSiblingKey)) {
+        attachedTabs.delete(autoAttachedSiblingKey);
+      }
+      if (!attachedTabs.has(sib.key)) {
+        attachedTabs.set(sib.key, sib);
+      }
+      autoAttachedSiblingKey = sib.key;
+    }
+
     renderEmptyState();
+    renderAttachments();
+    if (contextPickerEl && !contextPickerEl.hidden) {
+      renderContextPicker();
+    }
   }
 
   function renderEmptyState() {
@@ -342,14 +393,82 @@
     }
   }
 
-  /* ---------- Attachments ---------- */
+  /* ---------- Attachments (Tabs & Images) ---------- */
+  const globeSvg = (size = 14) =>
+    svgIcon(["M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z", "M2 12h20", "M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"], size);
+  const folderSvg = (size = 14) =>
+    svgIcon(["M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"], size);
+  const imageSvg = (size = 14) =>
+    svgIcon(["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "m21 15-5-5L5 21"], size);
+  const checkSvg = (size = 13) => svgIcon(["M20 6 9 17l-5-5"], size);
+  const chevronRightSvg = (size = 13) => svgIcon(["m9 6 6 6-6 6"], size);
+
+  function buildFaviconNode(iconUrl, fallbackFn = globeSvg) {
+    if (!iconUrl) {
+      return fallbackFn(14);
+    }
+    if (!/^(https?:|chrome:|resource:|data:|page-icon:|moz-icon:)/i.test(iconUrl)) {
+      // Emoji or short glyph (e.g. Zen folder icon)
+      const span = document.createElement("span");
+      span.textContent = iconUrl;
+      return span;
+    }
+    const img = document.createElement("img");
+    img.alt = "";
+    img.decoding = "async";
+    img.src = iconUrl;
+    img.addEventListener("error", () => img.replaceWith(fallbackFn(14)), { once: true });
+    return img;
+  }
+
   function renderAttachments() {
     attachmentsEl.replaceChildren();
-    if (!attachedImages.length) {
+    const hasAny = attachedTabs.size > 0 || attachedImages.length > 0;
+    if (!hasAny) {
       attachmentsEl.hidden = true;
       updateSendState();
       return;
     }
+
+    for (const [key, tab] of attachedTabs) {
+      const chip = document.createElement("div");
+      chip.className = "tab-chip";
+      chip.title = `${tab.title}\n${tab.url}`;
+
+      const iconWrap = document.createElement("span");
+      iconWrap.className = "tab-chip-icon";
+      iconWrap.append(buildFaviconNode(tab.icon, globeSvg));
+
+      const meta = document.createElement("span");
+      meta.className = "tab-chip-meta";
+      const title = document.createElement("span");
+      title.className = "tab-chip-title";
+      title.textContent = tab.title || tab.host || "Tab";
+      const host = document.createElement("span");
+      host.className = "tab-chip-host";
+      host.textContent = tab.host || tab.url || "";
+      meta.append(title, host);
+
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "tab-chip-remove";
+      rm.textContent = "\u00d7";
+      rm.setAttribute("aria-label", `Remove ${tab.title || "tab"}`);
+      rm.addEventListener("click", () => {
+        attachedTabs.delete(key);
+        if (key === autoAttachedSiblingKey || key === chatContext.siblingTab?.key) {
+          dismissedSiblingKeys.add(key);
+        }
+        renderAttachments();
+        if (contextPickerEl && !contextPickerEl.hidden) {
+          renderContextPicker();
+        }
+      });
+
+      chip.append(iconWrap, meta, rm);
+      attachmentsEl.append(chip);
+    }
+
     for (const att of attachedImages) {
       const chip = document.createElement("div");
       chip.className = "attachment-chip";
@@ -380,16 +499,272 @@
   }
 
   function addImageFile(file) {
-    if (!file || !file.type?.startsWith("image/")) {
+    if (!file || !file.type?.startsWith("image/") || file.size > 15 * 1024 * 1024) {
       return;
     }
     const objectUrl = URL.createObjectURL(file);
-    attachedImages.push({
+    const entry = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       name: file.name || "image.png",
+      mimeType: file.type,
+      base64: "",
       objectUrl,
-    });
+    };
+    attachedImages.push(entry);
     renderAttachments();
+
+    const reader = new FileReader();
+    reader.addEventListener("load", () => {
+      const dataUrl = typeof reader.result === "string" ? reader.result : "";
+      const comma = dataUrl.indexOf(",");
+      if (comma >= 0) {
+        entry.base64 = dataUrl.slice(comma + 1);
+      }
+    });
+    reader.readAsDataURL(file);
+  }
+
+  /* ---------- Dia-style + Context Picker popover ---------- */
+  function toggleTabKey(tab) {
+    if (!tab?.key) {
+      return;
+    }
+    if (attachedTabs.has(tab.key)) {
+      attachedTabs.delete(tab.key);
+      if (tab.key === chatContext.siblingTab?.key) {
+        dismissedSiblingKeys.add(tab.key);
+      }
+    } else {
+      dismissedSiblingKeys.delete(tab.key);
+      attachedTabs.set(tab.key, tab);
+    }
+    renderAttachments();
+    renderContextPicker();
+  }
+
+  function toggleTabSet(keys) {
+    if (!Array.isArray(keys) || !keys.length) {
+      return;
+    }
+    const byKey = new Map(chatContext.tabs.map((t) => [t.key, t]));
+    const valid = keys.map((k) => byKey.get(k)).filter(Boolean);
+    if (!valid.length) {
+      return;
+    }
+    const allAttached = valid.every((t) => attachedTabs.has(t.key));
+    if (allAttached) {
+      for (const t of valid) {
+        attachedTabs.delete(t.key);
+        if (t.key === chatContext.siblingTab?.key) {
+          dismissedSiblingKeys.add(t.key);
+        }
+      }
+    } else {
+      for (const t of valid) {
+        dismissedSiblingKeys.delete(t.key);
+        attachedTabs.set(t.key, t);
+      }
+    }
+    renderAttachments();
+    renderContextPicker();
+  }
+
+  function closeContextPicker() {
+    if (!contextPickerEl || contextPickerEl.hidden) {
+      return;
+    }
+    contextPickerEl.hidden = true;
+    attachBtn?.setAttribute("aria-expanded", "false");
+  }
+
+  function openContextPicker() {
+    if (!contextPickerEl) {
+      return;
+    }
+    pickerShowAllTabs = false;
+    pickerShowAllDomains = false;
+    if (cpSearchEl) {
+      cpSearchEl.value = "";
+    }
+    document.dispatchEvent(new CustomEvent("ZiaChat:GetSources"));
+    contextPickerEl.hidden = false;
+    attachBtn?.setAttribute("aria-expanded", "true");
+    renderContextPicker();
+    requestAnimationFrame(() => cpSearchEl?.focus());
+  }
+
+  function makePickerRow({ iconNode, label, countText = "", checked = false, onClick }) {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "cp-row";
+    row.setAttribute("role", "option");
+    row.setAttribute("aria-selected", String(checked));
+
+    const icon = document.createElement("span");
+    icon.className = "cp-row-icon";
+    icon.append(iconNode);
+
+    const text = document.createElement("span");
+    text.className = "cp-row-text";
+    text.textContent = label;
+
+    row.append(icon, text);
+    if (countText) {
+      const cnt = document.createElement("span");
+      cnt.className = "cp-row-count";
+      cnt.textContent = countText;
+      row.append(cnt);
+    }
+    if (checked) {
+      const chk = document.createElement("span");
+      chk.className = "cp-row-check";
+      chk.append(checkSvg(13));
+      row.append(chk);
+    }
+    row.addEventListener("click", (event) => {
+      event.stopPropagation();
+      onClick();
+    });
+    return row;
+  }
+
+  function renderContextPicker() {
+    if (!cpListEl) {
+      return;
+    }
+    cpListEl.replaceChildren();
+    const q = (cpSearchEl?.value || "").trim().toLowerCase();
+    const matches = (str) => !q || String(str || "").toLowerCase().includes(q);
+
+    // 1. Add image action row
+    if (!q || "add image upload photo picture".includes(q)) {
+      const imgRow = makePickerRow({
+        iconNode: imageSvg(14),
+        label: "Add image",
+        onClick: () => {
+          closeContextPicker();
+          fileInputEl.click();
+        },
+      });
+      imgRow.dataset.action = "add-image";
+      cpListEl.append(imgRow);
+    }
+
+    // 2. GROUPS (Zen folders)
+    const filteredGroups = (chatContext.groups || []).filter((g) => matches(g.name));
+    if (filteredGroups.length) {
+      const sep = document.createElement("div");
+      sep.className = "cp-sep";
+      const hdr = document.createElement("div");
+      hdr.className = "cp-section-label";
+      hdr.textContent = "Groups";
+      cpListEl.append(sep, hdr);
+
+      for (const grp of filteredGroups) {
+        const allIn = grp.tabKeys.length > 0 && grp.tabKeys.every((k) => attachedTabs.has(k));
+        cpListEl.append(
+          makePickerRow({
+            iconNode: buildFaviconNode(grp.icon, folderSvg),
+            label: grp.name,
+            countText: `(${grp.tabKeys.length})`,
+            checked: allIn,
+            onClick: () => toggleTabSet(grp.tabKeys),
+          })
+        );
+      }
+    }
+
+    // 3. TABS
+    const filteredTabs = (chatContext.tabs || []).filter((t) => matches(t.title) || matches(t.host) || matches(t.url));
+    if (filteredTabs.length) {
+      const sep = document.createElement("div");
+      sep.className = "cp-sep";
+      const hdr = document.createElement("div");
+      hdr.className = "cp-section-label";
+      hdr.textContent = "Tabs";
+      cpListEl.append(sep, hdr);
+
+      const tabLimit = q || pickerShowAllTabs ? filteredTabs.length : 5;
+      for (const tab of filteredTabs.slice(0, tabLimit)) {
+        cpListEl.append(
+          makePickerRow({
+            iconNode: buildFaviconNode(tab.icon, globeSvg),
+            label: tab.title || tab.host || tab.url,
+            checked: attachedTabs.has(tab.key),
+            onClick: () => toggleTabKey(tab),
+          })
+        );
+      }
+      if (!q && !pickerShowAllTabs && filteredTabs.length > 5) {
+        const more = document.createElement("button");
+        more.type = "button";
+        more.className = "cp-row cp-row-more";
+        more.append(document.createTextNode("View more"), chevronRightSvg(13));
+        more.addEventListener("click", (event) => {
+          event.stopPropagation();
+          pickerShowAllTabs = true;
+          renderContextPicker();
+        });
+        cpListEl.append(more);
+      }
+    }
+
+    // 4. All open tabs & per-domain groups
+    const allTabs = chatContext.tabs || [];
+    const filteredDomains = (chatContext.domains || []).filter((d) => matches(d.host));
+    const showAllOpen = allTabs.length > 1 && (!q || "all open tabs".includes(q));
+    if (showAllOpen || filteredDomains.length) {
+      const sep = document.createElement("div");
+      sep.className = "cp-sep";
+      cpListEl.append(sep);
+
+      if (showAllOpen) {
+        const allKeys = allTabs.map((t) => t.key);
+        const allIn = allKeys.every((k) => attachedTabs.has(k));
+        cpListEl.append(
+          makePickerRow({
+            iconNode: globeSvg(14),
+            label: "All open tabs",
+            countText: `(${allTabs.length})`,
+            checked: allIn,
+            onClick: () => toggleTabSet(allKeys),
+          })
+        );
+      }
+
+      const domLimit = q || pickerShowAllDomains ? filteredDomains.length : 4;
+      for (const dom of filteredDomains.slice(0, domLimit)) {
+        const allIn = dom.tabKeys.every((k) => attachedTabs.has(k));
+        cpListEl.append(
+          makePickerRow({
+            iconNode: buildFaviconNode(dom.icon, globeSvg),
+            label: `All open ${dom.host} tabs`,
+            countText: `(${dom.tabKeys.length})`,
+            checked: allIn,
+            onClick: () => toggleTabSet(dom.tabKeys),
+          })
+        );
+      }
+      if (!q && !pickerShowAllDomains && filteredDomains.length > 4) {
+        const more = document.createElement("button");
+        more.type = "button";
+        more.className = "cp-row cp-row-more";
+        more.append(document.createTextNode("View more"), chevronRightSvg(13));
+        more.addEventListener("click", (event) => {
+          event.stopPropagation();
+          pickerShowAllDomains = true;
+          renderContextPicker();
+        });
+        cpListEl.append(more);
+      }
+    }
+
+    if (!cpListEl.childElementCount) {
+      const empty = document.createElement("div");
+      empty.className = "cp-empty";
+      empty.textContent = "No matching tabs or folders";
+      cpListEl.append(empty);
+    }
   }
 
   /* ---------- Composer & messaging ---------- */
@@ -482,14 +857,18 @@
         detail: JSON.stringify({
           requestId: turnState.requestId,
           text: turnState.promptText,
+          tabKeys: turnState.tabKeys || [],
+          images: (turnState.images || [])
+            .filter((im) => im.base64 && im.mimeType)
+            .map((im) => ({ name: im.name, mimeType: im.mimeType, base64: im.base64 })),
         }),
       })
     );
   }
 
-  function appendTurn(promptText, images, hadVision) {
+  function appendTurn(promptText, images, tabsForTurn, hadVision) {
     const isFirst = messages.length === 0;
-    messages.push({ role: "user", text: promptText, images, hadVision });
+    messages.push({ role: "user", text: promptText, images, tabs: tabsForTurn, hadVision });
 
     if (isFirst) {
       emptyEl.hidden = true;
@@ -504,6 +883,24 @@
     // User bubble (right-aligned Dia accent pill)
     const userWrap = document.createElement("div");
     userWrap.className = "msg-user-wrap";
+    if (tabsForTurn.length) {
+      const ctxTags = document.createElement("div");
+      ctxTags.className = "msg-context-tags";
+      for (const tab of tabsForTurn.slice(0, 4)) {
+        const tag = document.createElement("span");
+        tag.className = "msg-context-tag";
+        tag.textContent = tab.title || tab.host || "Tab";
+        tag.title = tab.url || "";
+        ctxTags.append(tag);
+      }
+      if (tabsForTurn.length > 4) {
+        const extra = document.createElement("span");
+        extra.className = "msg-context-tag";
+        extra.textContent = `+${tabsForTurn.length - 4} more`;
+        ctxTags.append(extra);
+      }
+      userWrap.append(ctxTags);
+    }
     if (images.length) {
       const imgGrid = document.createElement("div");
       imgGrid.className = "msg-user-images";
@@ -520,12 +917,6 @@
       bubble.className = "msg-user-bubble";
       bubble.textContent = promptText;
       userWrap.append(bubble);
-    }
-    if (hadVision) {
-      const tag = document.createElement("span");
-      tag.className = "msg-vision-tag";
-      tag.textContent = "Tab vision enabled";
-      userWrap.append(tag);
     }
     turn.append(userWrap);
 
@@ -553,6 +944,8 @@
     const turnState = {
       requestId,
       promptText,
+      tabKeys: tabsForTurn.map((t) => t.key),
+      images,
       bodyEl: body,
       noteEl: note,
       authRowEl: authRow,
@@ -706,8 +1099,10 @@
       document.dispatchEvent(new CustomEvent("ZiaChat:Cancel"));
       return;
     }
+    closeContextPicker();
     const text = (overrideText !== null ? overrideText : inputEl.value).trim();
     const imgs = overrideText !== null ? [] : attachedImages.slice();
+    const tabsForTurn = [...attachedTabs.values()];
     if (!text && !imgs.length) {
       return;
     }
@@ -718,7 +1113,7 @@
       resizeInput();
       updateSendState();
     }
-    appendTurn(text, imgs, visionEnabled);
+    appendTurn(text, imgs, tabsForTurn, visionEnabled);
   }
 
   /* ---------- Event wiring ---------- */
@@ -748,7 +1143,39 @@
     }
   });
 
-  attachBtn.addEventListener("click", () => fileInputEl.click());
+  attachBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (contextPickerEl && !contextPickerEl.hidden) {
+      closeContextPicker();
+    } else {
+      openContextPicker();
+    }
+  });
+  cpSearchEl?.addEventListener("input", () => renderContextPicker());
+  cpSearchEl?.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeContextPicker();
+      inputEl.focus();
+    }
+  });
+  document.addEventListener("mousedown", (event) => {
+    if (
+      contextPickerEl &&
+      !contextPickerEl.hidden &&
+      !contextPickerEl.contains(event.target) &&
+      !attachBtn.contains(event.target)
+    ) {
+      closeContextPicker();
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && contextPickerEl && !contextPickerEl.hidden) {
+      closeContextPicker();
+      inputEl.focus();
+    }
+  });
   fileInputEl.addEventListener("change", () => {
     for (const file of fileInputEl.files || []) {
       addImageFile(file);

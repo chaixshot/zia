@@ -686,11 +686,14 @@ class ZiaAgyClientImpl {
     return { sessionId, raw: res };
   }
 
-  async sendPrompt(sessionId, text) {
+  async sendPrompt(sessionId, promptOrBlocks) {
     await this.ensureStarted();
+    const prompt = Array.isArray(promptOrBlocks)
+      ? promptOrBlocks
+      : [{ type: "text", text: String(promptOrBlocks || "") }];
     return this._sendRequest("session/prompt", {
       sessionId,
-      prompt: [{ type: "text", text }],
+      prompt,
     });
   }
 

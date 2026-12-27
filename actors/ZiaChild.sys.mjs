@@ -15,6 +15,48 @@ export class ZiaChild extends JSWindowActorChild {
   #trailingTimer = null;
   #down = null;
 
+  #extractPageContext(maxChars = 14000) {
+    const doc = this.document;
+    const win = this.contentWindow;
+    if (!doc || !win) {
+      return null;
+    }
+    const limit = Math.max(1000, Math.min(32000, Number(maxChars) || 14000));
+    const url = String(win.location?.href || "");
+    const title = String(doc.title || "").trim();
+
+    let selection = "";
+    try {
+      selection = String(win.getSelection?.()?.toString() || "").trim().slice(0, 4000);
+    } catch {}
+
+    let rawText = "";
+    try {
+      const main = doc.querySelector("article, main, [role='main']");
+      const mainText = main?.innerText ? String(main.innerText).trim() : "";
+      if (mainText.length >= 200) {
+        rawText = mainText;
+      } else if (doc.body?.innerText) {
+        rawText = String(doc.body.innerText).trim();
+      }
+    } catch {}
+
+    const cleaned = rawText
+      .replace(/\r\n?/g, "\n")
+      .replace(/[ \t]+\n/g, "\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .slice(0, limit)
+      .trim();
+
+    return {
+      url,
+      title,
+      selection,
+      text: cleaned,
+      truncated: rawText.length > limit,
+    };
+  }
+
   handleEvent(event) {
     switch (event.type) {
       case "scroll":
@@ -123,6 +165,9 @@ export class ZiaChild extends JSWindowActorChild {
   // favicon: the channel's own picture is asked of Kick by the page itself
   // (as Kick's site does), for the channel named in the address.
   async receiveMessage(message) {
+    if (message.name === "Zia:GetPageContext") {
+      return this.#extractPageContext(message.data?.maxChars);
+    }
     if (message.name === "Zia:YouTubeLive") {
       // YouTube's player marks a live stream (where it shows its "LIVE"
       // badge in place of the time)
