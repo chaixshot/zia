@@ -767,7 +767,7 @@
   /* ---------- Composer & messaging ---------- */
   function resizeInput() {
     inputEl.style.height = "auto";
-    inputEl.style.height = `${Math.min(150, Math.max(23, inputEl.scrollHeight))}px`;
+    inputEl.style.height = `${Math.min(150, Math.max(30, inputEl.scrollHeight))}px`;
   }
 
   const sendArrowIcon = () => svgIcon(["M12 19V5", "m6 11 6-6 6 6"], 15);
