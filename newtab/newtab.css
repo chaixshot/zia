@@ -637,6 +637,13 @@ body {
   background: var(--nt-pill-hover-bg);
   color: var(--nt-text);
   font-size: 12px;
+  cursor: pointer;
+  transition: background-color 140ms var(--nt-ease), border-color 140ms var(--nt-ease);
+}
+
+.attachment-chip:hover {
+  background: var(--nt-pill-active-bg);
+  border-color: var(--nt-card-border-hover);
 }
 
 .attachment-thumb {

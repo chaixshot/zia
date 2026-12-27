@@ -2780,6 +2780,11 @@
           showZiaSettings().catch((err) => noteError("newtab: openZiaSettings", err));
         }
         respondToNewTab(doc, id, { ok: true });
+      } else if (type === "previewImage") {
+        if (typeof openZiaImagePreview === "function") {
+          openZiaImagePreview(payload);
+        }
+        respondToNewTab(doc, id, { ok: true });
       } else if (type === "saveShortcuts") {
         const spaceId = newTabSpaceId(doc);
         ZIA_NEWTAB_DOC_SPACE.set(doc, spaceId);

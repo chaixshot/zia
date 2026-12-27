@@ -1292,6 +1292,23 @@
     }
     const chip = document.createElement("div");
     chip.className = "attachment-chip";
+    chip.title = "Click to preview image";
+    chip.addEventListener("click", (event) => {
+      if (event.target.closest(".attachment-remove") || !attachedImage?.dataUrl) {
+        return;
+      }
+      request("previewImage", {
+        items: [
+          {
+            name: attachedImage.name || "image.png",
+            mimeType: attachedImage.mimeType || "image/png",
+            dataUrl: attachedImage.dataUrl,
+            meta: "today",
+          },
+        ],
+        index: 0,
+      });
+    });
 
     const thumb = document.createElement("img");
     thumb.className = "attachment-thumb";

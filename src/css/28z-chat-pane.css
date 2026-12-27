@@ -385,3 +385,186 @@
   list-style-image: url("chrome://sine/content/zia/icons/circle-snip.svg") !important;
   -moz-context-properties: fill, fill-opacity !important;
 }
+
+/* ---------- Zen Library-style media preview lightbox (New Tab & Chat attachments) ---------- */
+#zia-media-preview {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483646 !important;
+  display: grid !important;
+  place-items: center !important;
+  padding: 28px !important;
+  background: rgba(8, 9, 12, 0.68) !important;
+  backdrop-filter: blur(14px) !important;
+  opacity: 0;
+  transition: opacity 150ms cubic-bezier(0.16, 1, 0.3, 1);
+
+  &[data-open="true"] {
+    opacity: 1;
+  }
+
+  &[data-open="true"] .zia-mp-card {
+    transform: scale(1) !important;
+  }
+}
+
+.zia-mp-card {
+  width: min(92vw, 1080px) !important;
+  height: min(86vh, 760px) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  border-radius: 14px !important;
+  overflow: hidden !important;
+  background: #141517 !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  box-shadow:
+    0 28px 80px rgba(0, 0, 0, 0.62),
+    0 4px 16px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+  color: rgba(255, 255, 255, 0.92) !important;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif !important;
+  transform: scale(0.975) !important;
+  transition: transform 170ms cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+:root[zia-light] .zia-mp-card {
+  background: #f5f6f8 !important;
+  border-color: rgba(20, 24, 34, 0.12) !important;
+  box-shadow:
+    0 24px 68px rgba(15, 20, 32, 0.24),
+    0 4px 14px rgba(15, 20, 32, 0.1) !important;
+  color: rgba(20, 22, 30, 0.92) !important;
+}
+
+.zia-mp-header {
+  flex: none !important;
+  height: 46px !important;
+  padding: 0 14px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  background: rgba(255, 255, 255, 0.025) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  user-select: none !important;
+}
+
+:root[zia-light] .zia-mp-header {
+  background: rgba(255, 255, 255, 0.72) !important;
+  border-bottom-color: rgba(20, 24, 34, 0.09) !important;
+}
+
+.zia-mp-left,
+.zia-mp-right {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  min-width: 0 !important;
+}
+
+.zia-mp-icon-btn {
+  appearance: none !important;
+  width: 28px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 7px !important;
+  background: transparent !important;
+  color: rgba(255, 255, 255, 0.78) !important;
+  display: grid !important;
+  place-items: center !important;
+  cursor: pointer !important;
+  transition: background-color 120ms ease, color 120ms ease !important;
+
+  &:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.09) !important;
+    color: #ffffff !important;
+  }
+
+  &:disabled {
+    opacity: 0.3 !important;
+    cursor: default !important;
+  }
+}
+
+:root[zia-light] .zia-mp-icon-btn {
+  color: rgba(20, 22, 30, 0.72) !important;
+
+  &:hover:not(:disabled) {
+    background: rgba(20, 24, 34, 0.07) !important;
+    color: rgba(14, 16, 24, 0.96) !important;
+  }
+}
+
+.zia-mp-title {
+  margin-left: 6px !important;
+  font-size: 13px !important;
+  font-weight: 580 !important;
+  color: inherit !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+.zia-mp-meta {
+  font-size: 12.5px !important;
+  color: rgba(255, 255, 255, 0.48) !important;
+  white-space: nowrap !important;
+  flex: none !important;
+}
+
+:root[zia-light] .zia-mp-meta {
+  color: rgba(20, 22, 30, 0.5) !important;
+}
+
+.zia-mp-action-btn {
+  appearance: none !important;
+  height: 28px !important;
+  padding: 0 11px !important;
+  border: 0 !important;
+  border-radius: 7px !important;
+  background: transparent !important;
+  color: rgba(255, 255, 255, 0.86) !important;
+  font: inherit !important;
+  font-size: 12.5px !important;
+  font-weight: 540 !important;
+  cursor: pointer !important;
+  transition: background-color 120ms ease, color 120ms ease !important;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.09) !important;
+    color: #ffffff !important;
+  }
+}
+
+:root[zia-light] .zia-mp-action-btn {
+  color: rgba(20, 22, 30, 0.84) !important;
+
+  &:hover {
+    background: rgba(20, 24, 34, 0.07) !important;
+    color: rgba(14, 16, 24, 0.96) !important;
+  }
+}
+
+.zia-mp-stage {
+  flex: 1 !important;
+  min-height: 0 !important;
+  padding: 28px 36px !important;
+  display: grid !important;
+  place-items: center !important;
+  overflow: hidden !important;
+}
+
+.zia-mp-img {
+  max-width: 100% !important;
+  max-height: 100% !important;
+  object-fit: contain !important;
+  border-radius: 10px !important;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45) !important;
+  display: block !important;
+  user-select: none !important;
+}
+
+:root[zia-light] .zia-mp-img {
+  box-shadow: 0 14px 36px rgba(15, 20, 32, 0.16) !important;
+}

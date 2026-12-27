@@ -479,9 +479,33 @@
       attachmentsEl.append(chip);
     }
 
-    for (const att of attachedImages) {
+    const openPreviewForList = (list, startIndex) => {
+      const items = list
+        .filter((x) => x?.base64 && x?.mimeType)
+        .map((x) => ({
+          name: x.name || "image.png",
+          mimeType: x.mimeType,
+          dataUrl: `data:${x.mimeType};base64,${x.base64}`,
+          meta: "today",
+        }));
+      if (!items.length) return;
+      document.dispatchEvent(
+        new CustomEvent("ZiaChat:PreviewImage", {
+          detail: JSON.stringify({ items, index: Math.max(0, Math.min(items.length - 1, startIndex)) }),
+        })
+      );
+    };
+
+    attachedImages.forEach((att, idx) => {
       const chip = document.createElement("div");
       chip.className = "attachment-chip";
+      chip.title = "Click to preview image";
+      chip.addEventListener("click", (event) => {
+        if (event.target.closest(".attachment-remove")) {
+          return;
+        }
+        openPreviewForList(attachedImages, idx);
+      });
       const img = document.createElement("img");
       img.className = "attachment-thumb";
       img.src = att.objectUrl;
@@ -503,7 +527,7 @@
       });
       chip.append(img, name, rm);
       attachmentsEl.append(chip);
-    }
+    });
     attachmentsEl.hidden = false;
     updateSendState();
   }
@@ -977,12 +1001,29 @@
     if (liveImages.length) {
       const imgGrid = document.createElement("div");
       imgGrid.className = "msg-user-images";
-      for (const att of liveImages) {
+      liveImages.forEach((att, idx) => {
         const im = document.createElement("img");
         im.src = att.objectUrl;
         im.alt = att.name || "";
+        im.title = "Click to preview image";
+        im.addEventListener("click", () => {
+          const items = liveImages
+            .filter((x) => x?.base64 && x?.mimeType)
+            .map((x) => ({
+              name: x.name || "image.png",
+              mimeType: x.mimeType,
+              dataUrl: `data:${x.mimeType};base64,${x.base64}`,
+              meta: "today",
+            }));
+          if (!items.length) return;
+          document.dispatchEvent(
+            new CustomEvent("ZiaChat:PreviewImage", {
+              detail: JSON.stringify({ items, index: Math.max(0, Math.min(items.length - 1, idx)) }),
+            })
+          );
+        });
         imgGrid.append(im);
-      }
+      });
       userWrap.append(imgGrid);
     } else if (savedImageMeta.length) {
       const imgTags = document.createElement("div");

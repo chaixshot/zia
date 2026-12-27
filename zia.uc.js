@@ -5829,6 +5829,11 @@
           showZiaSettings().catch((err) => noteError("newtab: openZiaSettings", err));
         }
         respondToNewTab(doc, id, { ok: true });
+      } else if (type === "previewImage") {
+        if (typeof openZiaImagePreview === "function") {
+          openZiaImagePreview(payload);
+        }
+        respondToNewTab(doc, id, { ok: true });
       } else if (type === "saveShortcuts") {
         const spaceId = newTabSpaceId(doc);
         ZIA_NEWTAB_DOC_SPACE.set(doc, spaceId);
@@ -37000,6 +37005,14 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     const onCancelSnip = () => {
       cancelChatCircleSnip(doc);
     };
+    const onPreviewImage = (event) => {
+      try {
+        const payload = event.detail ? JSON.parse(event.detail) : null;
+        if (payload) {
+          openZiaImagePreview(payload);
+        }
+      } catch {}
+    };
 
     doc.addEventListener("ZiaChat:Ready", onReady);
     doc.addEventListener("ZiaChat:Title", onTitle);
@@ -37016,6 +37029,7 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     doc.addEventListener("ZiaChat:OpenUrl", onOpenUrl);
     doc.addEventListener("ZiaChat:StartSnip", onStartSnip);
     doc.addEventListener("ZiaChat:CancelSnip", onCancelSnip);
+    doc.addEventListener("ZiaChat:PreviewImage", onPreviewImage);
     doc.defaultView?.addEventListener(
       "unload",
       () => {
@@ -37034,6 +37048,7 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
         doc.removeEventListener("ZiaChat:OpenUrl", onOpenUrl);
         doc.removeEventListener("ZiaChat:StartSnip", onStartSnip);
         doc.removeEventListener("ZiaChat:CancelSnip", onCancelSnip);
+        doc.removeEventListener("ZiaChat:PreviewImage", onPreviewImage);
         cancelChatCircleSnip(doc);
         teardownChatSession(doc, true);
         ZIA_CHAT_DOCS.delete(doc);
@@ -37044,6 +37059,245 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     if (doc.readyState === "complete" || doc.readyState === "interactive") {
       flushInitial();
     }
+  }
+
+  /* ---------- Zen Library-style media preview lightbox (New Tab & Chat) ---------- */
+  let activeMediaPreview = null; // { overlay, cleanup }
+
+  function closeZiaImagePreview() {
+    if (!activeMediaPreview) {
+      return;
+    }
+    const cur = activeMediaPreview;
+    activeMediaPreview = null;
+    try {
+      cur.cleanup?.();
+    } catch {}
+  }
+
+  function makePreviewSvg(paths, size = 15) {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", String(size));
+    svg.setAttribute("height", String(size));
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.9");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    for (const d of paths) {
+      const p = document.createElementNS(SVG_NS, "path");
+      p.setAttribute("d", d);
+      svg.append(p);
+    }
+    return svg;
+  }
+
+  function openZiaImagePreview(payload) {
+    closeZiaImagePreview();
+    const rawItems = Array.isArray(payload?.items) ? payload.items : payload?.dataUrl ? [payload] : [];
+    const items = rawItems
+      .filter((it) => typeof it?.dataUrl === "string" && /^data:image\/[a-z0-9.+-]+;base64,/i.test(it.dataUrl))
+      .map((it) => ({
+        name: String(it.name || "image.png").slice(0, 180),
+        mimeType: String(it.mimeType || "image/png"),
+        dataUrl: it.dataUrl,
+        meta: String(it.meta || "today").slice(0, 80),
+      }));
+    if (!items.length) {
+      return;
+    }
+    let idx = Math.max(0, Math.min(items.length - 1, Number(payload?.index) || 0));
+
+    const overlay = document.createElementNS(XHTML_NS, "div");
+    overlay.id = "zia-media-preview";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", "Image preview");
+
+    const card = document.createElementNS(XHTML_NS, "div");
+    card.className = "zia-mp-card";
+
+    const header = document.createElementNS(XHTML_NS, "div");
+    header.className = "zia-mp-header";
+
+    const left = document.createElementNS(XHTML_NS, "div");
+    left.className = "zia-mp-left";
+
+    const closeBtn = document.createElementNS(XHTML_NS, "button");
+    closeBtn.type = "button";
+    closeBtn.className = "zia-mp-icon-btn";
+    closeBtn.title = "Close (Esc)";
+    closeBtn.setAttribute("aria-label", "Close preview");
+    closeBtn.append(makePreviewSvg(["M18 6 6 18", "m6 6 12 12"], 15));
+    closeBtn.addEventListener("click", () => closeZiaImagePreview());
+
+    const prevBtn = document.createElementNS(XHTML_NS, "button");
+    prevBtn.type = "button";
+    prevBtn.className = "zia-mp-icon-btn";
+    prevBtn.title = "Previous image";
+    prevBtn.setAttribute("aria-label", "Previous image");
+    prevBtn.append(makePreviewSvg(["m15 18-6-6 6-6"], 15));
+
+    const nextBtn = document.createElementNS(XHTML_NS, "button");
+    nextBtn.type = "button";
+    nextBtn.className = "zia-mp-icon-btn";
+    nextBtn.title = "Next image";
+    nextBtn.setAttribute("aria-label", "Next image");
+    nextBtn.append(makePreviewSvg(["m9 18 6-6-6-6"], 15));
+
+    const titleEl = document.createElementNS(XHTML_NS, "span");
+    titleEl.className = "zia-mp-title";
+
+    const metaEl = document.createElementNS(XHTML_NS, "span");
+    metaEl.className = "zia-mp-meta";
+
+    left.append(closeBtn, prevBtn, nextBtn, titleEl, metaEl);
+
+    const right = document.createElementNS(XHTML_NS, "div");
+    right.className = "zia-mp-right";
+
+    const copyBtn = document.createElementNS(XHTML_NS, "button");
+    copyBtn.type = "button";
+    copyBtn.className = "zia-mp-action-btn";
+    copyBtn.textContent = "Copy image";
+
+    const saveBtn = document.createElementNS(XHTML_NS, "button");
+    saveBtn.type = "button";
+    saveBtn.className = "zia-mp-action-btn";
+    saveBtn.textContent = "Save";
+
+    right.append(copyBtn, saveBtn);
+    header.append(left, right);
+
+    const stage = document.createElementNS(XHTML_NS, "div");
+    stage.className = "zia-mp-stage";
+
+    const imgEl = document.createElementNS(XHTML_NS, "img");
+    imgEl.className = "zia-mp-img";
+    imgEl.alt = "";
+    stage.append(imgEl);
+
+    card.append(header, stage);
+    overlay.append(card);
+
+    let copyResetTimer = 0;
+    const renderCurrent = () => {
+      const item = items[idx];
+      if (!item) return;
+      titleEl.textContent = item.name;
+      metaEl.textContent = item.meta;
+      imgEl.src = item.dataUrl;
+      imgEl.alt = item.name;
+      prevBtn.disabled = idx <= 0;
+      nextBtn.disabled = idx >= items.length - 1;
+      const counter = items.length > 1 ? ` · ${idx + 1}/${items.length}` : "";
+      imgEl.onload = () => {
+        if (imgEl.naturalWidth && imgEl.naturalHeight) {
+          metaEl.textContent = `${item.meta} · ${imgEl.naturalWidth} × ${imgEl.naturalHeight}${counter}`;
+        }
+      };
+    };
+
+    prevBtn.addEventListener("click", () => {
+      if (idx > 0) {
+        idx--;
+        renderCurrent();
+      }
+    });
+    nextBtn.addEventListener("click", () => {
+      if (idx < items.length - 1) {
+        idx++;
+        renderCurrent();
+      }
+    });
+
+    copyBtn.addEventListener("click", async () => {
+      const item = items[idx];
+      if (!item) return;
+      try {
+        const res = await fetch(item.dataUrl);
+        let blob = await res.blob();
+        if (blob.type !== "image/png" && imgEl.naturalWidth && imgEl.naturalHeight) {
+          const c = document.createElementNS(XHTML_NS, "canvas");
+          c.width = imgEl.naturalWidth;
+          c.height = imgEl.naturalHeight;
+          c.getContext("2d")?.drawImage(imgEl, 0, 0);
+          blob = await new Promise((resolve) => c.toBlob(resolve, "image/png"));
+        }
+        if (blob && typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+          await navigator.clipboard.write([new ClipboardItem({ [blob.type || "image/png"]: blob })]);
+          copyBtn.textContent = "Copied";
+          clearTimeout(copyResetTimer);
+          copyResetTimer = setTimeout(() => {
+            copyBtn.textContent = "Copy image";
+          }, 1300);
+        }
+      } catch (err) {
+        noteError("media preview: copy", err);
+      }
+    });
+
+    saveBtn.addEventListener("click", async () => {
+      const item = items[idx];
+      if (!item) return;
+      try {
+        const fp = Cc["@mozilla.org/filepicker;1"].createInstance(Ci.nsIFilePicker);
+        fp.init(window.browsingContext, "Save Image", Ci.nsIFilePicker.modeSave);
+        fp.defaultString = item.name || "image.png";
+        fp.appendFilters(Ci.nsIFilePicker.filterImages);
+        const rv = await new Promise((resolve) => fp.open(resolve));
+        if ((rv === Ci.nsIFilePicker.returnOK || rv === Ci.nsIFilePicker.returnReplace) && fp.file?.path) {
+          const comma = item.dataUrl.indexOf(",");
+          const bin = atob(comma >= 0 ? item.dataUrl.slice(comma + 1) : "");
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) {
+            bytes[i] = bin.charCodeAt(i);
+          }
+          await IOUtils.write(fp.file.path, bytes);
+        }
+      } catch (err) {
+        noteError("media preview: save", err);
+      }
+    });
+
+    overlay.addEventListener("mousedown", (event) => {
+      if (event.target === overlay) {
+        closeZiaImagePreview();
+      }
+    });
+
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeZiaImagePreview();
+      } else if (event.key === "ArrowLeft" && idx > 0) {
+        event.preventDefault();
+        idx--;
+        renderCurrent();
+      } else if (event.key === "ArrowRight" && idx < items.length - 1) {
+        event.preventDefault();
+        idx++;
+        renderCurrent();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+
+    const cleanup = () => {
+      clearTimeout(copyResetTimer);
+      window.removeEventListener("keydown", onKeyDown, true);
+      overlay.remove();
+    };
+
+    document.documentElement.appendChild(overlay);
+    activeMediaPreview = { overlay, cleanup };
+    renderCurrent();
+    requestAnimationFrame(() => {
+      if (activeMediaPreview?.overlay === overlay) {
+        overlay.setAttribute("data-open", "true");
+      }
+    });
   }
 
   /* ---------- Circle-to-Search snip overlay & high-DPI region capture ---------- */
