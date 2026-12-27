@@ -4,6 +4,12 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.202] — 2026-12-27
+
+### Fixed
+- **Eliminated New Tab searchbox suggestion flicker during rapid typing (`newtab/newtab.js`):**
+  - Implemented stale-while-revalidate row retention (`mergeWithStaleRows` + 200ms cleanup timer) so while a new Urlbar query is still streaming partial results (`done: false`), the top primary rows (`Search` / `Ask` / autofill) update immediately while the previous tail suggestions stay in place until the full results arrive (`done: true`).
+
 ## [2.122.201] — 2026-12-27
 
 ### Fixed

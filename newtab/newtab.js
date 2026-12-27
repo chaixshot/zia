@@ -73,6 +73,8 @@
   let nextReqId = 1;
   const pending = new Map();
   let items = [];
+  let staleRowsTimer = 0;
+  let pendingFreshItems = null;
   let selectedIndex = -1;
   let userMovedSelection = false;
   let shortcuts = [];
@@ -1572,7 +1574,50 @@
     return wrap.firstChild;
   }
 
+  function clearStaleRowsTimer() {
+    if (staleRowsTimer) {
+      clearTimeout(staleRowsTimer);
+      staleRowsTimer = 0;
+    }
+    pendingFreshItems = null;
+  }
+
+  function mergeWithStaleRows(freshList, prevList) {
+    const targetLen = Math.min(6, prevList.length);
+    if (freshList.length >= targetLen) {
+      return { list: freshList, hasStale: false };
+    }
+    const seenKeys = new Set();
+    const seenTitles = new Set();
+    for (const it of freshList) {
+      const k = itemSelectionKey(it);
+      if (k) seenKeys.add(k);
+      const t = (it.title || "").trim().toLowerCase();
+      if (t) seenTitles.add(t);
+    }
+    const merged = freshList.slice();
+    for (const prev of prevList) {
+      if (merged.length >= targetLen) {
+        break;
+      }
+      if (!prev || prev.heuristic || prev.kind === "ask") {
+        continue;
+      }
+      const k = itemSelectionKey(prev);
+      const t = (prev.title || "").trim().toLowerCase();
+      if ((k && seenKeys.has(k)) || (t && seenTitles.has(t))) {
+        continue;
+      }
+      if (k) seenKeys.add(k);
+      if (t) seenTitles.add(t);
+      // Drop expired nativeId so clicking a carried-over row still navigates/searches cleanly.
+      merged.push({ ...prev, nativeId: null, _stale: true });
+    }
+    return { list: merged, hasStale: merged.length > freshList.length };
+  }
+
   function hideResults() {
+    clearStaleRowsTimer();
     querySeq++;
     items = [];
     selectedIndex = -1;
@@ -1852,13 +1897,16 @@
     if (!Array.isArray(data.items) || data.seq !== querySeq) {
       return;
     }
-    const list = data.items;
+    const freshList = data.items.slice(0, 6);
     activeSiteSearchHint = data.siteSearchHint || null;
     renderSiteSearchHint();
     const prevKey = userMovedSelection && selectedIndex >= 0 ? itemSelectionKey(items[selectedIndex]) : null;
     const isEmpty = !activeQueryTyped.trim();
-    if (!list.length && !data.autofill && !activeSearchMode) {
+    if (!freshList.length && !data.autofill && !activeSearchMode) {
       if (data.done) {
+        clearStaleRowsTimer();
+        items = [];
+        selectedIndex = -1;
         resultsEl.replaceChildren();
         resultsWrap.hidden = true;
         input.setAttribute("aria-expanded", "false");
@@ -1866,8 +1914,48 @@
       }
       return;
     }
+
+    // Keep previous tail suggestions in place while the new query is still streaming
+    // so rapid typing never shrinks and re-grows the searchbox between keystrokes.
+    const canKeepStale =
+      !data.done &&
+      !isEmpty &&
+      !activeSearchMode &&
+      !resultsWrap.hidden &&
+      items.length > freshList.length;
+    let displayList = freshList;
+    if (canKeepStale) {
+      const merged = mergeWithStaleRows(freshList, items);
+      displayList = merged.list;
+      if (merged.hasStale) {
+        clearStaleRowsTimer();
+        const staleSeq = data.seq;
+        pendingFreshItems = {
+          seq: staleSeq,
+          list: freshList,
+          typed: activeQueryTyped,
+          isEmpty,
+          autofill: data.autofill || null,
+        };
+        staleRowsTimer = setTimeout(() => {
+          staleRowsTimer = 0;
+          const snap = pendingFreshItems;
+          pendingFreshItems = null;
+          if (!snap || snap.seq !== querySeq || attachedImage || morphInFlight) {
+            return;
+          }
+          const keepKey = userMovedSelection && selectedIndex >= 0 ? itemSelectionKey(items[selectedIndex]) : null;
+          renderResults(snap.list, snap.typed, false, snap.isEmpty || !!activeSearchMode, keepKey, snap.autofill);
+        }, 200);
+      } else {
+        clearStaleRowsTimer();
+      }
+    } else {
+      clearStaleRowsTimer();
+    }
+
     renderResults(
-      list.slice(0, 6),
+      displayList,
       activeQueryTyped,
       !isEmpty && !activeSearchMode,
       isEmpty || !!activeSearchMode,
@@ -2018,7 +2106,11 @@
         input.selectionEnd === typed.length &&
         !!findAutofill(typed, localList.filter((it) => it.kind !== "clipboard"));
       const merged = mergeSuggestionLists(typed, localList, remoteList, searchPrefs, willAutofill);
-      renderResults(merged, typed, searchPrefs.autoFill !== false, false, null, undefined);
+      let displayMerged = merged;
+      if (shouldFetchRemote && !resultsWrap.hidden && items.length > merged.length) {
+        displayMerged = mergeWithStaleRows(merged, items).list;
+      }
+      renderResults(displayMerged, typed, searchPrefs.autoFill !== false, false, null, undefined);
     });
 
     if (remotePromise) {
@@ -2027,7 +2119,7 @@
           return;
         }
         remoteList = Array.isArray(data?.items) ? data.items : [];
-        if (!remoteList.length || !localReady || !searchPrefs.searchSuggestions) {
+        if (!localReady) {
           return;
         }
         const prevKey = userMovedSelection && selectedIndex >= 0 ? itemSelectionKey(items[selectedIndex]) : null;
@@ -2039,6 +2131,7 @@
 
   function scheduleQuery() {
     // Invalidate any in-flight query immediately so stale responses cannot overwrite newer typing.
+    clearStaleRowsTimer();
     const seq = ++querySeq;
     userMovedSelection = false;
     queryAutofilled = false;
