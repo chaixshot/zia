@@ -4,6 +4,12 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.198] — 2026-12-27
+
+### Improved
+- **Official brand SVG icons for Zia Chat setup (`icons/agents/`, `chat/chat.js`, `chat/chat.css`):**
+  - Replaced placeholder SVG drawings with the official color brand SVGs for **Claude Code**, **Codex**, **Antigravity**, and **OpenCode**.
+
 ## [2.122.197] — 2026-12-27
 
 ### Added

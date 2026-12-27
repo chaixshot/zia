@@ -898,100 +898,13 @@
   ];
 
   function makeAgentLogoSvg(id) {
-    const svg = document.createElementNS(SVG_NS, "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("aria-hidden", "true");
-    if (id === "claude") {
-      // Warm Anthropic/Claude terracotta 8-ray starburst
-      const g = document.createElementNS(SVG_NS, "g");
-      g.setAttribute("stroke", "#D97757");
-      g.setAttribute("stroke-width", "2.15");
-      g.setAttribute("stroke-linecap", "round");
-      const rays = [
-        [12, 3.2, 12, 20.8],
-        [3.2, 12, 20.8, 12],
-        [5.8, 5.8, 18.2, 18.2],
-        [18.2, 5.8, 5.8, 18.2],
-      ];
-      for (const [x1, y1, x2, y2] of rays) {
-        const ln = document.createElementNS(SVG_NS, "line");
-        ln.setAttribute("x1", String(x1));
-        ln.setAttribute("y1", String(y1));
-        ln.setAttribute("x2", String(x2));
-        ln.setAttribute("y2", String(y2));
-        g.append(ln);
-      }
-      const core = document.createElementNS(SVG_NS, "circle");
-      core.setAttribute("cx", "12");
-      core.setAttribute("cy", "12");
-      core.setAttribute("r", "2.2");
-      core.setAttribute("fill", "#D97757");
-      svg.append(g, core);
-    } else if (id === "codex") {
-      // Crisp OpenAI / Codex geometric knot
-      const p = document.createElementNS(SVG_NS, "path");
-      p.setAttribute(
-        "d",
-        "M12 3.2a4.3 4.3 0 0 1 3.75 2.2 4.3 4.3 0 0 1 4.4 5.95 4.3 4.3 0 0 1-1.95 5.45 4.3 4.3 0 0 1-6.2 2.9 4.3 4.3 0 0 1-6.2-2.9 4.3 4.3 0 0 1-1.95-5.45 4.3 4.3 0 0 1 4.4-5.95A4.3 4.3 0 0 1 12 3.2Z"
-      );
-      p.setAttribute("fill", "none");
-      p.setAttribute("stroke", "#111318");
-      p.setAttribute("stroke-width", "1.8");
-      p.setAttribute("stroke-linejoin", "round");
-      const hex = document.createElementNS(SVG_NS, "polygon");
-      hex.setAttribute("points", "12,8.2 15.3,10.1 15.3,13.9 12,15.8 8.7,13.9 8.7,10.1");
-      hex.setAttribute("fill", "none");
-      hex.setAttribute("stroke", "#111318");
-      hex.setAttribute("stroke-width", "1.7");
-      hex.setAttribute("stroke-linejoin", "round");
-      svg.append(p, hex);
-    } else if (id === "antigravity") {
-      // Antigravity prism spark (blue-violet gradient)
-      const defs = document.createElementNS(SVG_NS, "defs");
-      const grad = document.createElementNS(SVG_NS, "linearGradient");
-      const gid = `agy-g-${Math.random().toString(36).slice(2, 7)}`;
-      grad.id = gid;
-      grad.setAttribute("x1", "0%");
-      grad.setAttribute("y1", "0%");
-      grad.setAttribute("x2", "100%");
-      grad.setAttribute("y2", "100%");
-      const s1 = document.createElementNS(SVG_NS, "stop");
-      s1.setAttribute("offset", "0%");
-      s1.setAttribute("stop-color", "#4285F4");
-      const s2 = document.createElementNS(SVG_NS, "stop");
-      s2.setAttribute("offset", "55%");
-      s2.setAttribute("stop-color", "#7B61FF");
-      const s3 = document.createElementNS(SVG_NS, "stop");
-      s3.setAttribute("offset", "100%");
-      s3.setAttribute("stop-color", "#E35D9A");
-      grad.append(s1, s2, s3);
-      defs.append(grad);
-      const star = document.createElementNS(SVG_NS, "path");
-      star.setAttribute(
-        "d",
-        "M12 2.6c.7 4.7 4.7 8.7 9.4 9.4-4.7.7-8.7 4.7-9.4 9.4-.7-4.7-4.7-8.7-9.4-9.4 4.7-.7 8.7-4.7 9.4-9.4Z"
-      );
-      star.setAttribute("fill", `url(#${gid})`);
-      svg.append(defs, star);
-    } else {
-      // OpenCode crisp terminal mark
-      const box = document.createElementNS(SVG_NS, "rect");
-      box.setAttribute("x", "3.2");
-      box.setAttribute("y", "4.2");
-      box.setAttribute("width", "17.6");
-      box.setAttribute("height", "15.6");
-      box.setAttribute("rx", "4");
-      box.setAttribute("fill", "#181A20");
-      const prompt = document.createElementNS(SVG_NS, "path");
-      prompt.setAttribute("d", "M7.8 9.2 11 12l-3.2 2.8M12.8 14.8h3.6");
-      prompt.setAttribute("fill", "none");
-      prompt.setAttribute("stroke", "#F4F6FA");
-      prompt.setAttribute("stroke-width", "1.9");
-      prompt.setAttribute("stroke-linecap", "round");
-      prompt.setAttribute("stroke-linejoin", "round");
-      svg.append(box, prompt);
-    }
-    return svg;
+    const img = document.createElement("img");
+    img.alt = "";
+    img.decoding = "async";
+    img.draggable = false;
+    const slug = ["claude", "codex", "antigravity", "opencode"].includes(id) ? id : "antigravity";
+    img.src = `chrome://sine/content/zia/icons/agents/${slug}.svg`;
+    return img;
   }
 
   function renderSetupOnboarding() {
