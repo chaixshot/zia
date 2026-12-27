@@ -9689,6 +9689,45 @@
   }
 
   const singleSlideCleanup = new WeakMap();
+  const selfSplitRevealCleanup = new WeakMap();
+
+  function cleanupSelfSplitReveal(host) {
+    const clean = selfSplitRevealCleanup.get(host);
+    if (clean) {
+      clean();
+      selfSplitRevealCleanup.delete(host);
+    }
+    host?.removeAttribute?.("zia-self-split-revealing");
+  }
+
+  function revealSelfSplitHost(host) {
+    if (!host?.isConnected) {
+      return;
+    }
+    cleanupSelfSplitReveal(host);
+    host.setAttribute("zia-self-split-revealing", "true");
+    const onEnd = (ev) => {
+      if (ev.target === host && ev.propertyName === "opacity") {
+        cleanupSelfSplitReveal(host);
+      }
+    };
+    host.addEventListener("transitionend", onEnd);
+    const timer = setTimeout(() => cleanupSelfSplitReveal(host), 220);
+    selfSplitRevealCleanup.set(host, () => {
+      clearTimeout(timer);
+      host.removeEventListener("transitionend", onEnd);
+    });
+  }
+
+  function isSelfSplitPair(tab, target) {
+    if (!tab || !target) {
+      return false;
+    }
+    const glance = window.gZenGlanceManager;
+    const dragged = glance?.getTabOrGlanceParent?.(tab) ?? tab;
+    const base = glance?.getTabOrGlanceParent?.(target) ?? target;
+    return dragged === base;
+  }
 
   function cleanupSingleSlide(host) {
     const clean = singleSlideCleanup.get(host);
@@ -9734,8 +9773,9 @@
     });
   }
 
-  function initSingleSplitPush(box) {
+  function initSingleSplitPush(box, selfSplit = false) {
     if (splitDrop.singlePush?.host?.isConnected) {
+      splitDrop.singlePush.selfSplit = !!selfSplit;
       return splitDrop.singlePush;
     }
     const host = document.getElementById("zen-appcontent-wrapper");
@@ -9746,14 +9786,39 @@
     const origLeft = parseFloat(cs.marginLeft) || 0;
     const origRight = parseFloat(cs.marginRight) || 0;
     const shiftPx = (box.width + splitCardGap()) / 2;
-    const sp = { host, origLeft, origRight, shiftPx, side: null };
+    const sp = { host, origLeft, origRight, shiftPx, side: null, selfSplit: !!selfSplit, hideTimer: 0 };
     splitDrop.singlePush = sp;
     return sp;
   }
 
+  function hideSelfSplitHost(sp) {
+    if (!sp?.selfSplit || !sp.host?.isConnected) {
+      return;
+    }
+    if (sp.hideTimer) {
+      clearTimeout(sp.hideTimer);
+      sp.hideTimer = 0;
+    }
+    if (splitDrop.singlePush !== sp || !splitDrop.overlay?.hasAttribute("open")) {
+      return;
+    }
+    cleanupSelfSplitReveal(sp.host);
+    cleanupSingleSlide(sp.host);
+    sp.host.removeAttribute("zia-single-push");
+    sp.host.style.removeProperty("--zia-single-push-offset");
+    sp.host.setAttribute("zia-self-split-blank", "true");
+  }
+
   function applySingleSplitPush(side) {
     const sp = splitDrop.singlePush;
-    if (!sp?.host?.isConnected || !side || sp.side === side) {
+    if (!sp?.host?.isConnected || !side) {
+      return;
+    }
+    if (sp.selfSplit) {
+      sp.side = side;
+      return;
+    }
+    if (sp.side === side) {
       return;
     }
     sp.side = side;
@@ -9769,13 +9834,30 @@
     if (!sp || (!immediate && sp.dropping)) {
       return;
     }
+    if (sp.hideTimer) {
+      clearTimeout(sp.hideTimer);
+      sp.hideTimer = 0;
+    }
     const host = sp.host;
+    const wasBlank = !!host?.hasAttribute?.("zia-self-split-blank");
     if (!keepState) {
       splitDrop.singlePush = null;
     } else {
       sp.side = null;
     }
     if (!host?.isConnected) {
+      return;
+    }
+    if (wasBlank || sp.selfSplit) {
+      host.removeAttribute("zia-self-split-blank");
+      cleanupSingleSlide(host);
+      host.removeAttribute("zia-single-push");
+      host.style.removeProperty("--zia-single-push-offset");
+      if (immediate) {
+        cleanupSelfSplitReveal(host);
+      } else if (wasBlank) {
+        revealSelfSplitHost(host);
+      }
       return;
     }
     if (immediate) {
@@ -10468,9 +10550,8 @@
       document.getElementById("zen-split-view-drag-image")?.remove();
       hideSystemDragImage(event.dataTransfer);
       const joinState = initJoinSplitState(target);
-      if (!joinState) {
-        initSingleSplitPush(box);
-      }
+      const selfSplit = !joinState && isSelfSplitPair(tab, target);
+      const sp = !joinState ? initSingleSplitPush(box, selfSplit) : null;
       const colCount = joinState ? joinState.panes.length + 1 : 2;
       const isColLayout = !!joinState?.isColLayout;
       const layoutKey = `${isColLayout ? "col" : "row"}:${colCount}`;
@@ -10487,6 +10568,14 @@
       );
       const shot = startDiaSplitCard(tab, box, event.clientX || lastCursor.x, event.clientY || lastCursor.y, colCount, isColLayout);
       overlay.setAttribute("open", "true");
+      if (selfSplit && sp) {
+        if (reusing) {
+          hideSelfSplitHost(sp);
+        } else {
+          shot.finally(() => hideSelfSplitHost(sp));
+          sp.hideTimer = setTimeout(() => hideSelfSplitHost(sp), 120);
+        }
+      }
       if (target && gBrowser.selectedTab !== target) {
         if (reusing) {
           showTarget();
@@ -10731,9 +10820,18 @@
     }
     setTimeout(() => {
       try {
-        restoreSingleSplitPush(true, false);
+        const sp = splitDrop.singlePush;
+        const wasSelfSplit = !!sp?.selfSplit;
+        if (!wasSelfSplit) {
+          restoreSingleSplitPush(true, false);
+        }
         splitTabToSide(tab, side, target, joinIndex, joinIsCol);
+        if (wasSelfSplit && splitDrop.singlePush === sp) {
+          sp.dropping = false;
+          restoreSingleSplitPush(false, false);
+        }
       } catch (err) {
+        restoreSingleSplitPush(true, false);
         console.error("[Zia] Split on drop failed:", err);
       }
     }, 0);
@@ -10996,6 +11094,11 @@
       splitDrop.side = null;
       restoreJoinSplitPush(false, false);
       restoreSingleSplitPush(false, false);
+      const appWrapper = document.getElementById("zen-appcontent-wrapper");
+      if (appWrapper?.hasAttribute("zia-self-split-blank") && !splitDrop.singlePush?.dropping) {
+        appWrapper.removeAttribute("zia-self-split-blank");
+        revealSelfSplitHost(appWrapper);
+      }
       destroyDiaSplitCache(true);
     };
     window.addEventListener("dragend", (event) => {
