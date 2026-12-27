@@ -4,6 +4,12 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.207] — 2026-12-27
+
+### Improved
+- **Workspace Essentials in Add Popover Customize view (`src/js/28z-chat-pane.js`, `src/css/28z-chat-pane.css`):**
+  - Removed the manual URL/name input form from the Add popover's Customize panel and replaced it with a live **Essentials** section listing the active workspace's essential tabs (including sleeping essentials) for 1-click pinning alongside the **Not shown** catalog.
+
 ## [2.122.206] — 2026-12-27
 
 ### Added

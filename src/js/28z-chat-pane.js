@@ -3011,7 +3011,7 @@
     return `linear-gradient(145deg, hsl(${hue} 58% 54%), hsl(${(hue + 26) % 360} 52% 40%))`;
   }
 
-  function makePinBadgeEl(url, name, size = "tile") {
+  function makePinBadgeEl(url, name, size = "tile", preferredIcon = "") {
     const badge = document.createElementNS(XHTML_NS, "span");
     badge.className = size === "row" ? "zia-add-row-icon" : "zia-add-pin-badge";
 
@@ -3027,6 +3027,13 @@
     const remoteFavicon = host
       ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`
       : "";
+    const cleanPreferred =
+      typeof preferredIcon === "string" &&
+      preferredIcon.trim() &&
+      !/^page-icon:/i.test(preferredIcon.trim()) &&
+      !preferredIcon.includes("defaultFavicon")
+        ? preferredIcon.trim()
+        : "";
 
     const mountImg = (src, fallbackSrc = "") => {
       const img = document.createElementNS(XHTML_NS, "img");
@@ -3037,7 +3044,6 @@
       img.addEventListener(
         "load",
         () => {
-          // Reject 16x16 generic globe responses if a real fallback is unavailable? Keep any valid icon!
           if (!img.naturalWidth) {
             if (fallbackSrc) {
               mountImg(fallbackSrc, "");
@@ -3063,9 +3069,11 @@
     };
 
     // Start with colorful monogram immediately so there is never a blank/globe flash,
-    // then upgrade to Places cached favicon or crisp 64px site favicon.
+    // then upgrade to the live tab icon, Places cached favicon, or crisp 64px site favicon.
     badge.append(makeMono());
-    if (typeof newTabFaviconFor === "function") {
+    if (cleanPreferred) {
+      mountImg(cleanPreferred, remoteFavicon);
+    } else if (typeof newTabFaviconFor === "function") {
       newTabFaviconFor(url)
         .then((cached) => {
           if (!badge.isConnected) return;
@@ -3084,6 +3092,45 @@
       mountImg(remoteFavicon, "");
     }
     return badge;
+  }
+
+  function collectActiveWorkspaceEssentials() {
+    const out = [];
+    const seen = new Set();
+    try {
+      const essContainer =
+        window.gZenWorkspaces?.getCurrentEssentialsContainer?.() ||
+        document.getElementById("zen-essentials");
+      const tabs = essContainer?.querySelectorAll?.(".tabbrowser-tab[zen-essential]") || [];
+      for (const tab of tabs) {
+        if (!tab || tab.closing || tab.hasAttribute("zen-empty-tab")) {
+          continue;
+        }
+        let rawUrl = tab.linkedBrowser?.currentURI?.spec || "";
+        if ((!rawUrl || rawUrl === "about:blank") && typeof savedUrlOf === "function") {
+          rawUrl = savedUrlOf(tab) || rawUrl;
+        }
+        const url = normalizeAddPinUrl(rawUrl);
+        if (!url || seen.has(url.toLowerCase())) {
+          continue;
+        }
+        seen.add(url.toLowerCase());
+        const rawTitle = (tab.linkedBrowser?.contentTitle || tab.label || "").trim();
+        const shortTitle = rawTitle.split(/\s+[|\u2013\u2014\u00b7-]\s+/)[0].trim();
+        const name = (shortTitle || defaultPinNameForUrl(url)).slice(0, 32);
+        const rawIcon =
+          tab.getAttribute?.("image") ||
+          tab.querySelector?.(".tab-icon-image")?.getAttribute?.("src") ||
+          "";
+        out.push({
+          name,
+          subtitle: formatTabHost(url) || "Essential",
+          url,
+          icon: rawIcon,
+        });
+      }
+    } catch {}
+    return out;
   }
 
   async function resolveSplitWebpageUrl(rawTarget = "") {
@@ -3202,11 +3249,9 @@
   let ziaAddMainView = null;
   let ziaAddCustomizeView = null;
   let ziaAddGridEl = null;
-  let ziaAddCustomUrlInput = null;
-  let ziaAddCustomNameInput = null;
-  let ziaAddCustomErrEl = null;
-  let ziaAddCustomCurrentBtn = null;
   let ziaAddCustomActiveList = null;
+  let ziaAddCustomEssentialsDivider = null;
+  let ziaAddCustomEssentialsList = null;
   let ziaAddCustomSuggestedList = null;
   let ziaAddCustomCountEl = null;
 
@@ -3219,12 +3264,7 @@
     ziaAddMainView.hidden = isCustom;
     ziaAddCustomizeView.hidden = !isCustom;
     if (isCustom) {
-      if (ziaAddCustomErrEl) {
-        ziaAddCustomErrEl.hidden = true;
-        ziaAddCustomErrEl.textContent = "";
-      }
       renderZiaAddCustomizeView();
-      requestAnimationFrame(() => ziaAddCustomUrlInput?.focus());
     } else {
       renderZiaAddGrid();
       requestAnimationFrame(() => ziaAddPopoverInput?.focus());
@@ -3462,24 +3502,7 @@
       ziaAddCustomCountEl.textContent = `Choose up to 8 actions (${totalActions}/8)`;
     }
 
-    // Optional 1-click "Pin current tab" button when active tab is a normal webpage
-    if (ziaAddCustomCurrentBtn) {
-      const curTab = gBrowser?.selectedTab;
-      const curUrl = curTab?.linkedBrowser?.currentURI?.spec || "";
-      const isHttp = /^https?:\/\//i.test(curUrl);
-      const alreadyPinned = isHttp && pins.some((p) => p.url.toLowerCase() === curUrl.toLowerCase());
-      if (isHttp && !alreadyPinned && !atLimit) {
-        const curName = ((curTab?.label || "").split(/\s+[|\u2013\u2014\u00b7-]\s+/)[0] || defaultPinNameForUrl(curUrl)).trim().slice(0, 26);
-        ziaAddCustomCurrentBtn.hidden = false;
-        ziaAddCustomCurrentBtn.dataset.url = curUrl;
-        ziaAddCustomCurrentBtn.dataset.name = curName;
-        ziaAddCustomCurrentBtn.textContent = `+ Pin "${curName}"`;
-      } else {
-        ziaAddCustomCurrentBtn.hidden = true;
-      }
-    }
-
-    // Active actions (built-ins + custom pins)
+    // Active actions (built-ins + pinned sites)
     ziaAddCustomActiveList.replaceChildren();
     const makeBuiltinRow = (label, kind) => {
       const row = document.createElementNS(XHTML_NS, "div");
@@ -3532,11 +3555,57 @@
       ziaAddCustomActiveList.append(row);
     }
 
+    const pinnedUrls = new Set(pins.map((p) => p.url.toLowerCase()));
+    const pinnedHosts = new Set(pins.map((p) => formatTabHost(p.url).toLowerCase()).filter(Boolean));
+
+    // Essential tabs in the active workspace
+    const essHosts = new Set();
+    if (ziaAddCustomEssentialsList && ziaAddCustomEssentialsDivider) {
+      ziaAddCustomEssentialsList.replaceChildren();
+      const essentials = collectActiveWorkspaceEssentials().filter(
+        (ess) => !pinnedUrls.has(ess.url.toLowerCase())
+      );
+      ziaAddCustomEssentialsDivider.hidden = essentials.length === 0;
+      ziaAddCustomEssentialsList.hidden = essentials.length === 0;
+      for (const ess of essentials) {
+        const h = formatTabHost(ess.url).toLowerCase();
+        if (h) essHosts.add(h);
+        const row = document.createElementNS(XHTML_NS, "div");
+        row.className = "zia-add-custom-row is-essential";
+        const grip = document.createElementNS(XHTML_NS, "span");
+        grip.className = "zia-add-row-grip";
+        grip.append(makeGripIconSvg());
+        const iconBox = makePinBadgeEl(ess.url, ess.name, "row", ess.icon);
+        const textWrap = document.createElementNS(XHTML_NS, "span");
+        textWrap.className = "zia-add-row-text";
+        const title = document.createElementNS(XHTML_NS, "span");
+        title.className = "zia-add-row-title";
+        title.textContent = ess.name;
+        const sub = document.createElementNS(XHTML_NS, "span");
+        sub.className = "zia-add-row-sub";
+        sub.textContent = ` · ${ess.subtitle}`;
+        textWrap.append(title, sub);
+        const addBtn = document.createElementNS(XHTML_NS, "button");
+        addBtn.type = "button";
+        addBtn.className = "zia-add-row-action";
+        addBtn.disabled = atLimit;
+        addBtn.title = atLimit ? "Maximum of 8 actions reached" : `Pin ${ess.name}`;
+        addBtn.setAttribute("aria-label", `Pin ${ess.name}`);
+        addBtn.append(makeSmallSvg(["M12 5v14", "M5 12h14"], 14, 2));
+        addBtn.addEventListener("click", (event) => {
+          event.stopPropagation();
+          addZiaCustomPin(ess.url, ess.name, ess.subtitle);
+        });
+        row.append(grip, iconBox, textWrap, addBtn);
+        ziaAddCustomEssentialsList.append(row);
+      }
+    }
+
     // "Not shown" quick-add catalog (matches Dia's Customize view)
     ziaAddCustomSuggestedList.replaceChildren();
-    const pinnedUrls = new Set(pins.map((p) => p.url.toLowerCase()));
     for (const site of ZIA_ADD_SUGGESTED_SITES) {
-      if (pinnedUrls.has(site.url.toLowerCase())) {
+      const host = formatTabHost(site.url).toLowerCase();
+      if (pinnedUrls.has(site.url.toLowerCase()) || (host && (pinnedHosts.has(host) || essHosts.has(host)))) {
         continue;
       }
       const row = document.createElementNS(XHTML_NS, "div");
@@ -3563,11 +3632,7 @@
       addBtn.append(makeSmallSvg(["M12 5v14", "M5 12h14"], 14, 2));
       addBtn.addEventListener("click", (event) => {
         event.stopPropagation();
-        const res = addZiaCustomPin(site.url, site.name, site.subtitle);
-        if (!res.ok && ziaAddCustomErrEl) {
-          ziaAddCustomErrEl.textContent = res.error;
-          ziaAddCustomErrEl.hidden = false;
-        }
+        addZiaCustomPin(site.url, site.name, site.subtitle);
       });
       row.append(grip, iconBox, textWrap, addBtn);
       ziaAddCustomSuggestedList.append(row);
@@ -3695,82 +3760,22 @@
     customCount.className = "zia-add-custom-sub";
     customCount.textContent = "Choose up to 8 actions";
 
-    const customForm = document.createElementNS(XHTML_NS, "form");
-    customForm.className = "zia-add-custom-form";
-    const urlInput = document.createElementNS(XHTML_NS, "input");
-    urlInput.id = "zia-add-custom-url";
-    urlInput.className = "zia-add-custom-input";
-    urlInput.type = "text";
-    urlInput.placeholder = "Website URL (e.g. notion.so)";
-    urlInput.setAttribute("autocomplete", "off");
-    urlInput.setAttribute("spellcheck", "false");
-
-    const nameInput = document.createElementNS(XHTML_NS, "input");
-    nameInput.id = "zia-add-custom-name";
-    nameInput.className = "zia-add-custom-input is-name";
-    nameInput.type = "text";
-    nameInput.placeholder = "Name (optional)";
-    nameInput.setAttribute("autocomplete", "off");
-    nameInput.setAttribute("spellcheck", "false");
-
-    const addSiteBtn = document.createElementNS(XHTML_NS, "button");
-    addSiteBtn.id = "zia-add-custom-submit";
-    addSiteBtn.type = "submit";
-    addSiteBtn.className = "zia-add-custom-add-btn";
-    addSiteBtn.textContent = "Pin";
-
-    customForm.append(urlInput, nameInput, addSiteBtn);
-    customForm.addEventListener("submit", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      const res = addZiaCustomPin(urlInput.value, nameInput.value);
-      if (!res.ok) {
-        customErr.textContent = res.error;
-        customErr.hidden = false;
-        urlInput.focus();
-        return;
-      }
-      customErr.hidden = true;
-      customErr.textContent = "";
-      urlInput.value = "";
-      nameInput.value = "";
-      urlInput.focus();
-    });
-    for (const field of [urlInput, nameInput]) {
-      field.addEventListener("keydown", (event) => {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
-          setZiaAddPopoverView("main");
-        }
-      });
-    }
-
-    const customErr = document.createElementNS(XHTML_NS, "div");
-    customErr.className = "zia-add-custom-err";
-    customErr.hidden = true;
-
-    const pinCurrentBtn = document.createElementNS(XHTML_NS, "button");
-    pinCurrentBtn.id = "zia-add-pin-current";
-    pinCurrentBtn.type = "button";
-    pinCurrentBtn.className = "zia-add-pin-current-btn";
-    pinCurrentBtn.hidden = true;
-    pinCurrentBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      const res = addZiaCustomPin(pinCurrentBtn.dataset.url || "", pinCurrentBtn.dataset.name || "");
-      if (!res.ok) {
-        customErr.textContent = res.error;
-        customErr.hidden = false;
-      } else {
-        customErr.hidden = true;
-      }
-    });
-
     const customScroll = document.createElementNS(XHTML_NS, "div");
     customScroll.className = "zia-add-custom-scroll";
 
     const activeList = document.createElementNS(XHTML_NS, "div");
     activeList.className = "zia-add-custom-list";
+
+    const essDivider = document.createElementNS(XHTML_NS, "div");
+    essDivider.className = "zia-add-custom-divider";
+    essDivider.hidden = true;
+    const essDivLabel = document.createElementNS(XHTML_NS, "span");
+    essDivLabel.textContent = "Essentials";
+    essDivider.append(essDivLabel);
+
+    const essentialsList = document.createElementNS(XHTML_NS, "div");
+    essentialsList.className = "zia-add-custom-list";
+    essentialsList.hidden = true;
 
     const divider = document.createElementNS(XHTML_NS, "div");
     divider.className = "zia-add-custom-divider";
@@ -3781,8 +3786,8 @@
     const suggestedList = document.createElementNS(XHTML_NS, "div");
     suggestedList.className = "zia-add-custom-list";
 
-    customScroll.append(activeList, divider, suggestedList);
-    customView.append(customHead, customCount, customForm, customErr, pinCurrentBtn, customScroll);
+    customScroll.append(activeList, essDivider, essentialsList, divider, suggestedList);
+    customView.append(customHead, customCount, customScroll);
 
     pop.append(arrow, mainView, customView);
     pop.addEventListener("mousedown", (event) => event.stopPropagation());
@@ -3793,11 +3798,9 @@
     ziaAddMainView = mainView;
     ziaAddCustomizeView = customView;
     ziaAddGridEl = grid;
-    ziaAddCustomUrlInput = urlInput;
-    ziaAddCustomNameInput = nameInput;
-    ziaAddCustomErrEl = customErr;
-    ziaAddCustomCurrentBtn = pinCurrentBtn;
     ziaAddCustomActiveList = activeList;
+    ziaAddCustomEssentialsDivider = essDivider;
+    ziaAddCustomEssentialsList = essentialsList;
     ziaAddCustomSuggestedList = suggestedList;
     ziaAddCustomCountEl = customCount;
     renderZiaAddGrid();
