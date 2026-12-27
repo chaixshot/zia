@@ -14,6 +14,106 @@
   let ziaChatHistoryCache = null;
   let ziaChatHistoryLoadPromise = null;
   let ziaChatHistoryWriteChain = Promise.resolve();
+  let chatPreload = null; // { browser, userContextId }
+  let chatPreloadTimer = 0;
+
+  function isChatWindowPrivate() {
+    try {
+      const { PrivateBrowsingUtils } = ChromeUtils.importESModule(
+        "resource://gre/modules/PrivateBrowsingUtils.sys.mjs"
+      );
+      return PrivateBrowsingUtils.isWindowPrivate(window);
+    } catch {
+      return !!window.PrivateBrowsingUtils?.isWindowPrivate?.(window);
+    }
+  }
+
+  function isChatPreloadDoc(doc) {
+    return !!(doc && chatPreload?.browser?.contentDocument === doc);
+  }
+
+  function activeChatUserContextId() {
+    const tabCtx = Number(gBrowser?.selectedTab?.getAttribute?.("usercontextid")) || 0;
+    if (tabCtx > 0) {
+      return tabCtx;
+    }
+    try {
+      return Number(window.gZenWorkspaces?.getActiveWorkspaceFromCache?.()?.containerTabId || 0) || 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  function dropChatPreload() {
+    if (chatPreloadTimer) {
+      clearTimeout(chatPreloadTimer);
+      chatPreloadTimer = 0;
+    }
+    if (!chatPreload) {
+      return;
+    }
+    const { browser } = chatPreload;
+    chatPreload = null;
+    try {
+      const doc = browser?.contentDocument;
+      if (doc) {
+        ZIA_CHAT_DOCS.delete(doc);
+      }
+    } catch {}
+    try {
+      gBrowser.getPanel(browser)?.remove();
+    } catch {}
+  }
+
+  function ensureChatPreload(ctxOverride = null) {
+    if (window.closed || isChatWindowPrivate() || !gBrowser?.createBrowser || !gBrowser?.tabpanels) {
+      dropChatPreload();
+      return;
+    }
+    const ctx =
+      ctxOverride !== null && ctxOverride !== undefined ? Number(ctxOverride) || 0 : activeChatUserContextId();
+    if (chatPreload?.userContextId === ctx && chatPreload.browser?.isConnected) {
+      return;
+    }
+    dropChatPreload();
+    try {
+      const remoteType = ChromeUtils.predictRemoteTypeForURI(
+        ZIA_CHAT_URL,
+        ctx > 0 ? { window, userContextId: ctx } : { window }
+      );
+      const createOpts = { isPreloadBrowser: true, remoteType };
+      if (ctx > 0) {
+        createOpts.userContextId = ctx;
+      }
+      const browser = gBrowser.createBrowser(createOpts);
+      const panel = gBrowser.getPanel(browser);
+      gBrowser.tabpanels.appendChild(panel);
+      browser.loadURI(Services.io.newURI(ZIA_CHAT_URL), {
+        triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+      });
+      browser.docShellIsActive = false;
+      syncNewTabBrowserTransparency(browser, ZIA_CHAT_URL);
+      chatPreload = { browser, userContextId: ctx };
+      // Warm persisted history cache in memory alongside the preloaded document.
+      loadChatHistory().catch(() => {});
+    } catch (err) {
+      noteError("chat pane: preload", err);
+      dropChatPreload();
+    }
+  }
+
+  function scheduleChatPreload(delay = 220) {
+    if (window.closed || isChatWindowPrivate()) {
+      return;
+    }
+    if (chatPreloadTimer) {
+      clearTimeout(chatPreloadTimer);
+    }
+    chatPreloadTimer = setTimeout(() => {
+      chatPreloadTimer = 0;
+      ensureChatPreload();
+    }, delay);
+  }
 
   function getChatHistoryPath() {
     try {
@@ -865,7 +965,9 @@
 
     const flushInitial = () => {
       pushThemeToZiaChat(doc);
-      pushContextToZiaChat(doc);
+      if (!isChatPreloadDoc(doc)) {
+        pushContextToZiaChat(doc);
+      }
       pushStatusToZiaChat(doc);
       pushHistoryToZiaChat(doc);
       try {
@@ -2155,11 +2257,64 @@
   function openZiaChatSplit(initialPrompt = "", initialImage = null) {
     const currentTab = gBrowser.selectedTab;
     const userContextId = Number(currentTab?.getAttribute("usercontextid")) || 0;
-    const chatTab = gBrowser.addTrustedTab(ZIA_CHAT_URL, {
-      triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
-      userContextId,
-      skipAnimation: true,
-    });
+    let chatTab = null;
+    let usedPreload = false;
+
+    if (
+      chatPreload?.userContextId === userContextId &&
+      chatPreload.browser?.isConnected &&
+      isZiaChat(chatPreload.browser.currentURI?.spec) &&
+      !isChatWindowPrivate()
+    ) {
+      const pre = chatPreload.browser;
+      chatPreload = null;
+      const origCreateBrowser = gBrowser.createBrowser;
+      gBrowser.createBrowser = function (createOpts) {
+        gBrowser.createBrowser = origCreateBrowser;
+        if (
+          Number(createOpts?.userContextId || 0) === userContextId &&
+          !createOpts?.uriIsAboutBlank &&
+          !createOpts?._forZenEmptyTab &&
+          pre?.isConnected
+        ) {
+          usedPreload = true;
+          pre.removeAttribute("preloadedState");
+          pre.setAttribute("autocompletepopup", "PopupAutoComplete");
+          if (userContextId > 0) {
+            pre.setAttribute("usercontextid", String(userContextId));
+          }
+          return pre;
+        }
+        return origCreateBrowser.call(this, createOpts);
+      };
+      try {
+        chatTab = gBrowser.addTrustedTab(ZIA_CHAT_URL, {
+          triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+          userContextId,
+          skipAnimation: true,
+          skipLoad: true,
+        });
+      } finally {
+        gBrowser.createBrowser = origCreateBrowser;
+      }
+      if (!usedPreload) {
+        try {
+          gBrowser.getPanel(pre)?.remove();
+        } catch {}
+        if (chatTab?.linkedBrowser) {
+          chatTab.linkedBrowser.loadURI(Services.io.newURI(ZIA_CHAT_URL), {
+            triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+          });
+        }
+      }
+    } else {
+      chatTab = gBrowser.addTrustedTab(ZIA_CHAT_URL, {
+        triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+        userContextId,
+        skipAnimation: true,
+      });
+    }
+    scheduleChatPreload(250);
     if (!chatTab) {
       return null;
     }
@@ -2223,6 +2378,30 @@
     }
 
     gBrowser.selectedTab = chatTab;
+    if (usedPreload && browser) {
+      try {
+        browser.docShellIsActive = true;
+      } catch {}
+      const preDoc = browser.contentDocument;
+      if (preDoc && isZiaChat(preDoc.documentURI)) {
+        attachZiaChatDoc(preDoc);
+        pushThemeToZiaChat(preDoc);
+        pushContextToZiaChat(preDoc);
+        pushStatusToZiaChat(preDoc);
+        pushHistoryToZiaChat(preDoc);
+        if (preDoc.documentElement?.dataset?.ziaChatReady === "true") {
+          if (initialImage) {
+            ZIA_CHAT_PENDING_IMAGES.delete(browser);
+            dispatchChatEvent(preDoc, "ZiaChat:AddImage", initialImage);
+          }
+          if (cleanPrompt) {
+            ZIA_CHAT_PENDING_PROMPTS.delete(browser);
+            dispatchChatEvent(preDoc, "ZiaChat:Submit", { text: cleanPrompt });
+          }
+          dispatchChatEvent(preDoc, "ZiaChat:Focus", {});
+        }
+      }
+    }
     if (didSplit && typeof refreshPanes === "function") {
       try {
         refreshPanes();
@@ -2233,15 +2412,17 @@
     if (didSplit && expandTree && expandTargets) {
       animateChatSplitExpand(splitter, chatTab, expandTree, expandTargets);
     }
-    setTimeout(() => {
-      try {
-        const doc = chatTab.linkedBrowser?.contentDocument;
-        if (doc && isZiaChat(doc.documentURI)) {
-          attachZiaChatDoc(doc);
-          doc.dispatchEvent(new doc.defaultView.CustomEvent("ZiaChat:Focus"));
-        }
-      } catch {}
-    }, 120);
+    if (!usedPreload) {
+      setTimeout(() => {
+        try {
+          const doc = chatTab.linkedBrowser?.contentDocument;
+          if (doc && isZiaChat(doc.documentURI)) {
+            attachZiaChatDoc(doc);
+            doc.dispatchEvent(new doc.defaultView.CustomEvent("ZiaChat:Focus"));
+          }
+        } catch {}
+      }, 120);
+    }
     return chatTab;
   }
 
@@ -2394,6 +2575,7 @@
       return;
     }
     syncZiaAddButtonAccent();
+    ensureChatPreload();
     pop.hidden = false;
     pop.setAttribute("open", "true");
     ziaAddPopoverAnchor = anchorBtn;
@@ -2660,7 +2842,9 @@
 
     const onContextChange = () => {
       for (const doc of [...ZIA_CHAT_DOCS]) {
-        pushContextToZiaChat(doc);
+        if (!isChatPreloadDoc(doc)) {
+          pushContextToZiaChat(doc);
+        }
       }
       const tab = gBrowser.selectedTab;
       const doc = tab?.linkedBrowser?.contentDocument;
@@ -2719,10 +2903,14 @@
       }
     }
 
+    // Preload one warm Chat browser so opening Chat renders on frame 0
+    scheduleChatPreload(500);
+
     const onWsUpdate = () => {
       setTimeout(() => {
         installZiaAddButton();
         broadcastToZiaChats();
+        scheduleChatPreload(180);
       }, 80);
     };
     window.addEventListener("ZenWorkspacesUIUpdate", onWsUpdate);
@@ -2731,6 +2919,7 @@
     window.addEventListener(
       "unload",
       () => {
+        dropChatPreload();
         gBrowser.removeEventListener("DOMContentLoaded", onDocReady, true);
         gBrowser.tabContainer.removeEventListener("TabSelect", onContextChange);
         gBrowser.tabContainer.removeEventListener("TabOpen", onContextChange);

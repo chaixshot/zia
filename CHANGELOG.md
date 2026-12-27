@@ -4,6 +4,14 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.193] — 2026-12-27
+
+### Improved
+- **Instant Zia Chat loading via preloaded background browser (`src/js/28z-chat-pane.js`, `chat/chat.js`):**
+  - Keeps one warm preloaded `chat/index.html` `<browser>` per window (matching the active workspace's `userContextId`, including container workspaces), pre-painted with the current workspace theme and pre-warmed history cache.
+  - Hands the preloaded `<browser>` straight into `gBrowser.addTrustedTab(..., { skipLoad: true })` when opening Zia Chat so the UI, sibling tab context, and composer are ready on Frame 0 before the drawer finishes expanding, then immediately warms the next preloaded instance.
+  - Guarded initial autofocus and composer border-sweep animation on `document.visibilityState === "visible"` so hidden preloaded instances never steal focus or waste the sweep animation before opening.
+
 ## [2.122.192] — 2026-12-27
 
 ### Fixed

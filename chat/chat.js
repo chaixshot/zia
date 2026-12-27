@@ -2375,7 +2375,9 @@
   root.dataset.ziaChatReady = "true";
   document.dispatchEvent(new CustomEvent("ZiaChat:Ready"));
   requestAnimationFrame(() => {
-    inputEl.focus();
-    playComposerSweep();
+    if (document.visibilityState === "visible") {
+      inputEl.focus();
+      playComposerSweep();
+    }
   });
 })();
