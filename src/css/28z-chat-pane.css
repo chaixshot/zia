@@ -379,3 +379,9 @@
     color: rgba(255, 255, 255, 0.72) !important;
   }
 }
+
+/* ---------- Customizable "Circle to Snip" toolbar button ---------- */
+#zia-circle-snip-button {
+  list-style-image: url("chrome://sine/content/zia/icons/circle-snip.svg") !important;
+  -moz-context-properties: fill, fill-opacity !important;
+}

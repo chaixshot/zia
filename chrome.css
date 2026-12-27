@@ -13348,6 +13348,12 @@ zen-workspace-creation {
     color: rgba(255, 255, 255, 0.72) !important;
   }
 }
+
+/* ---------- Customizable "Circle to Snip" toolbar button ---------- */
+#zia-circle-snip-button {
+  list-style-image: url("chrome://sine/content/zia/icons/circle-snip.svg") !important;
+  -moz-context-properties: fill, fill-opacity !important;
+}
 /* Zia Settings (zia.uc.js, 28u-settings-page.js), drawn as Zia draws the sidebar and its
    cards: the card as a hover card (its colour, squircle and glass edge), the sections down
    the side as tabs (the one in view lit as the selected tab), the settings as tab rows,

@@ -36034,10 +36034,12 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
   /* ---------- Dia-style top-bar Add button, popover & split-tab Chat pane ---------- */
   const ZIA_CHAT_URL = "chrome://sine/content/zia/chat/index.html";
   const ZIA_AGY_MODULE_URL = "chrome://sine/content/zia/actors/ZiaAgyClient.sys.mjs";
+  const ZIA_SNIP_WIDGET_ID = "zia-circle-snip-button";
   const ZIA_CHAT_HISTORY_MAX_THREADS = 100;
   const ZIA_CHAT_HISTORY_MAX_TURNS = 80;
   const ZIA_CHAT_DOCS = new Set();
   const ZIA_CHAT_PENDING_PROMPTS = new WeakMap();
+  const ZIA_CHAT_PENDING_IMAGES = new WeakMap();
   const ZIA_CHAT_SESSIONS = new WeakMap(); // doc -> { sessionId, activeRequestId, unsubscribe }
   const ZIA_CHAT_TAB_KEYS = new WeakMap();
   let ziaChatNextTabKey = 1;
@@ -36889,14 +36891,22 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
           refreshPanes();
         }
       } catch {}
-      const pendingPrompt = browser ? ZIA_CHAT_PENDING_PROMPTS.get(browser) : null;
-      if (pendingPrompt) {
-        ZIA_CHAT_PENDING_PROMPTS.delete(browser);
-        try {
-          doc.dispatchEvent(
-            new doc.defaultView.CustomEvent("ZiaChat:Submit", { detail: JSON.stringify({ text: pendingPrompt }) })
-          );
-        } catch {}
+      if (doc.documentElement?.dataset?.ziaChatReady === "true") {
+        const pendingImage = browser ? ZIA_CHAT_PENDING_IMAGES.get(browser) : null;
+        if (pendingImage) {
+          ZIA_CHAT_PENDING_IMAGES.delete(browser);
+          dispatchChatEvent(doc, "ZiaChat:AddImage", pendingImage);
+          dispatchChatEvent(doc, "ZiaChat:Focus", {});
+        }
+        const pendingPrompt = browser ? ZIA_CHAT_PENDING_PROMPTS.get(browser) : null;
+        if (pendingPrompt) {
+          ZIA_CHAT_PENDING_PROMPTS.delete(browser);
+          try {
+            doc.dispatchEvent(
+              new doc.defaultView.CustomEvent("ZiaChat:Submit", { detail: JSON.stringify({ text: pendingPrompt }) })
+            );
+          } catch {}
+        }
       }
     };
 
@@ -37180,6 +37190,34 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     };
   }
 
+  function findVisibleChatTab() {
+    const splitter = window.gZenViewSplitter;
+    const viewData = splitter && splitter.currentView >= 0 ? splitter._data?.[splitter.currentView] : null;
+    if (viewData?.tabs?.length) {
+      const splitChat = viewData.tabs.find((t) => t && !t.closing && isZiaChat(t.linkedBrowser?.currentURI));
+      if (splitChat) {
+        return splitChat;
+      }
+    }
+    const sel = gBrowser?.selectedTab;
+    if (sel && !sel.closing && isZiaChat(sel.linkedBrowser?.currentURI)) {
+      return sel;
+    }
+    return null;
+  }
+
+  function setSnipToolbarButtonActive(active) {
+    const btn = document.getElementById(ZIA_SNIP_WIDGET_ID);
+    if (!btn) return;
+    if (active) {
+      btn.setAttribute("open", "true");
+      btn.setAttribute("checked", "true");
+    } else {
+      btn.removeAttribute("open");
+      btn.removeAttribute("checked");
+    }
+  }
+
   function cancelChatCircleSnip(onlyForDoc = null) {
     if (!activeChatSnip) {
       return;
@@ -37192,12 +37230,15 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     try {
       cur.cleanup?.();
     } catch {}
-    dispatchChatEvent(cur.doc, "ZiaChat:SnipState", { active: false });
+    setSnipToolbarButtonActive(false);
+    if (cur.doc) {
+      dispatchChatEvent(cur.doc, "ZiaChat:SnipState", { active: false });
+    }
   }
 
-  function startChatCircleSnip(doc) {
+  function startChatCircleSnip(doc = null) {
     cancelChatCircleSnip();
-    if (!doc?.defaultView || doc.defaultView.closed) {
+    if (doc && (!doc.defaultView || doc.defaultView.closed)) {
       return;
     }
 
@@ -37469,12 +37510,26 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
 
       cancelChatCircleSnip(doc);
       if (img?.base64) {
-        dispatchChatEvent(doc, "ZiaChat:AddImage", {
+        const imagePayload = {
           name: img.name,
           mimeType: img.mimeType,
           base64: img.base64,
-        });
-        dispatchChatEvent(doc, "ZiaChat:Focus", {});
+        };
+        if (doc?.defaultView && !doc.defaultView.closed) {
+          dispatchChatEvent(doc, "ZiaChat:AddImage", imagePayload);
+          dispatchChatEvent(doc, "ZiaChat:Focus", {});
+        } else {
+          const existingTab = findVisibleChatTab();
+          const existingDoc = existingTab?.linkedBrowser?.contentDocument;
+          if (existingTab && existingDoc && isZiaChat(existingDoc.documentURI)) {
+            gBrowser.selectedTab = existingTab;
+            attachZiaChatDoc(existingDoc);
+            dispatchChatEvent(existingDoc, "ZiaChat:AddImage", imagePayload);
+            dispatchChatEvent(existingDoc, "ZiaChat:Focus", {});
+          } else {
+            openZiaChatSplit("", imagePayload);
+          }
+        }
       }
     };
 
@@ -37723,7 +37778,10 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     };
 
     activeChatSnip = { doc, overlay, cleanup };
-    dispatchChatEvent(doc, "ZiaChat:SnipState", { active: true });
+    setSnipToolbarButtonActive(true);
+    if (doc) {
+      dispatchChatEvent(doc, "ZiaChat:SnipState", { active: true });
+    }
     renderDrawingFrame();
     requestAnimationFrame(() => {
       if (!disposed) {
@@ -37732,7 +37790,7 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     });
   }
 
-  function openZiaChatSplit(initialPrompt = "") {
+  function openZiaChatSplit(initialPrompt = "", initialImage = null) {
     const currentTab = gBrowser.selectedTab;
     const userContextId = Number(currentTab?.getAttribute("usercontextid")) || 0;
     const chatTab = gBrowser.addTrustedTab(ZIA_CHAT_URL, {
@@ -37745,6 +37803,9 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     }
     const browser = chatTab.linkedBrowser;
     syncNewTabBrowserTransparency(browser, ZIA_CHAT_URL);
+    if (initialImage && browser) {
+      ZIA_CHAT_PENDING_IMAGES.set(browser, initialImage);
+    }
     const cleanPrompt = typeof initialPrompt === "string" ? initialPrompt.trim() : "";
     if (cleanPrompt && browser) {
       ZIA_CHAT_PENDING_PROMPTS.set(browser, cleanPrompt);
@@ -38165,9 +38226,68 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     }
   }
 
+  function installZiaCircleSnipWidget() {
+    const bindNode = (node) => {
+      if (!node || node.__ziaSnipBound) {
+        return;
+      }
+      node.__ziaSnipBound = true;
+      node.addEventListener("command", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const ownerDoc = node.ownerDocument || event.target?.ownerDocument;
+        const ownerWin = ownerDoc?.defaultView;
+        if (ownerDoc && ownerWin) {
+          ownerDoc.dispatchEvent(new ownerWin.CustomEvent("Zia:ToggleToolbarSnip"));
+        }
+      });
+    };
+    try {
+      if (typeof CustomizableUI === "undefined") {
+        return;
+      }
+      const existing = CustomizableUI.getWidget(ZIA_SNIP_WIDGET_ID);
+      if (!existing || existing.provider !== CustomizableUI.PROVIDER_API) {
+        CustomizableUI.createWidget({
+          id: ZIA_SNIP_WIDGET_ID,
+          type: "button",
+          defaultArea: CustomizableUI.AREA_NAVBAR,
+          label: "Circle to Snip",
+          tooltiptext: "Circle anything on screen to add to Zia Chat",
+          onCreated(node) {
+            bindNode(node);
+          },
+        });
+      }
+      const placedPref = "zia.snip-button.placed";
+      const alreadyPlaced = (() => {
+        try {
+          return Services.prefs.getBoolPref(placedPref, false);
+        } catch {
+          return false;
+        }
+      })();
+      if (!alreadyPlaced && !CustomizableUI.getPlacementOfWidget(ZIA_SNIP_WIDGET_ID)) {
+        const navIds = CustomizableUI.getWidgetIdsInArea(CustomizableUI.AREA_NAVBAR) || [];
+        const urlbarIdx = navIds.indexOf("urlbar-container");
+        const pos = urlbarIdx >= 0 ? urlbarIdx + 1 : undefined;
+        CustomizableUI.addWidgetToArea(ZIA_SNIP_WIDGET_ID, CustomizableUI.AREA_NAVBAR, pos);
+      }
+      if (!alreadyPlaced) {
+        try {
+          Services.prefs.setBoolPref(placedPref, true);
+        } catch {}
+      }
+      bindNode(document.getElementById(ZIA_SNIP_WIDGET_ID));
+    } catch (err) {
+      noteError("chat pane: create snip widget", err);
+    }
+  }
+
   function watchZiaChatPane() {
     syncZiaAddButtonAccent();
     installZiaAddButton();
+    installZiaCircleSnipWidget();
     installFastSplitResize();
 
     const onDocReady = (event) => {
@@ -38208,6 +38328,15 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
       }
     };
     const onWinBlur = () => closeZiaAddPopover();
+    const onToolbarSnipToggle = () => {
+      closeZiaAddPopover();
+      if (activeChatSnip) {
+        cancelChatCircleSnip();
+      } else {
+        startChatCircleSnip(null);
+      }
+    };
+    document.addEventListener("Zia:ToggleToolbarSnip", onToolbarSnipToggle);
     document.addEventListener("mousedown", onDocMouseDown, true);
     window.addEventListener("keydown", onWinKeyDown, true);
     window.addEventListener("blur", onWinBlur);
@@ -38237,6 +38366,7 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
         gBrowser.tabContainer.removeEventListener("TabOpen", onContextChange);
         gBrowser.tabContainer.removeEventListener("TabClose", onContextChange);
         gBrowser.tabContainer.removeEventListener("TabAttrModified", onContextChange);
+        document.removeEventListener("Zia:ToggleToolbarSnip", onToolbarSnipToggle);
         document.removeEventListener("mousedown", onDocMouseDown, true);
         window.removeEventListener("keydown", onWinKeyDown, true);
         window.removeEventListener("blur", onWinBlur);

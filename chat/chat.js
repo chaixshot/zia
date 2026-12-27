@@ -2245,6 +2245,7 @@
 
   // Paint default cached backdrop immediately, then notify chrome host
   paintBackdrop();
+  root.dataset.ziaChatReady = "true";
   document.dispatchEvent(new CustomEvent("ZiaChat:Ready"));
   requestAnimationFrame(() => {
     inputEl.focus();
