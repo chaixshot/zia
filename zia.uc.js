@@ -4345,6 +4345,9 @@
       pushSettingsToNewTab(doc, settings);
     }
     applyNewTabToolbarColor(theme);
+    for (const bar of gBrowser?.tabpanels?.querySelectorAll?.('.zia-pane-bar:is([zia-newtab-pane="true"], [zia-chat-pane="true"])') || []) {
+      bar.toggleAttribute("light", !!theme?.light);
+    }
     if (typeof broadcastToZiaChats === "function") {
       broadcastToZiaChats(theme);
     }
@@ -5368,6 +5371,9 @@
       return;
     }
     lastBroadcastThemeJson = themeJson;
+    for (const bar of gBrowser?.tabpanels?.querySelectorAll?.('.zia-pane-bar:is([zia-newtab-pane="true"], [zia-chat-pane="true"])') || []) {
+      bar.toggleAttribute("light", !!theme?.light);
+    }
     if (typeof broadcastToZiaChats === "function") {
       broadcastToZiaChats(theme);
     }
@@ -9744,12 +9750,25 @@
     try {
       const uri = browser?.currentURI;
       if (uri) {
+        const isTransparentNT =
+          typeof isZiaNewTab === "function" &&
+          isZiaNewTab(uri) &&
+          (typeof newTabDiaPageEnabled !== "function" || newTabDiaPageEnabled());
+        const isChat = typeof isZiaChat === "function" && isZiaChat(uri);
+        if (isChat) {
+          bar.setAttribute("zia-chat-pane", "true");
+          bar.toggleAttribute("light", root.hasAttribute("zia-light"));
+        } else if (isTransparentNT) {
+          bar.setAttribute("zia-newtab-pane", "true");
+          bar.toggleAttribute("light", root.hasAttribute("zia-light"));
+        }
         isBlankNewTab =
+          isTransparentNT ||
           uri.spec === "about:blank" ||
           uri.spec === "about:newtab" ||
           uri.spec === "about:home" ||
           uri.spec === "chrome://browser/content/blanktab.html";
-        if (!isMultiviewURI(uri) && !isBlankNewTab) {
+        if (!isMultiviewURI(uri) && !isBlankNewTab && !isChat) {
           host = /^https?$/.test(uri.scheme) ? uri.displayHost.replace(/^www\./, "") : uri.spec;
         }
         isHomePage = (uri.filePath === "/" || uri.filePath === "") && !uri.query && !uri.ref;
@@ -12976,6 +12995,14 @@
     }, 250 + Math.max(0, 450 - shownFor));
   }
 
+  function isTransparentNewTabURI(uri) {
+    return (
+      typeof isZiaNewTab === "function" &&
+      isZiaNewTab(uri) &&
+      (typeof newTabDiaPageEnabled !== "function" || newTabDiaPageEnabled())
+    );
+  }
+
   function updatePaneBar(container) {
     const bar = container.querySelector(".zia-pane-bar");
     const browser = paneBrowser(container);
@@ -12988,10 +13015,13 @@
     let isHomePage = false;
     let isBlankNewTab = false;
     let isChatPane = false;
+    let isNewTabPane = false;
     try {
       const uri = browser.currentURI;
       isChatPane = typeof isZiaChat === "function" && isZiaChat(uri);
+      isNewTabPane = !isChatPane && isTransparentNewTabURI(uri);
       isBlankNewTab =
+        isNewTabPane ||
         uri.spec === "about:blank" ||
         uri.spec === "about:newtab" ||
         uri.spec === "about:home" ||
@@ -13007,13 +13037,26 @@
     const title = (browser.contentTitle || tab?.label || "").trim();
     if (isChatPane) {
       bar.setAttribute("zia-chat-pane", "true");
+      bar.removeAttribute("zia-newtab-pane");
       bar.style.setProperty("--zia-pane-bg", "transparent");
       container.style.setProperty("--zia-pane-bg", "transparent");
       bar.toggleAttribute("light", root.hasAttribute("zia-light"));
       bar.querySelector(".zia-pane-host").textContent = "Chat";
       bar.querySelector(".zia-pane-rest").textContent = ` / ${title || "New Chat"}`;
+    } else if (isNewTabPane) {
+      bar.removeAttribute("zia-chat-pane");
+      bar.setAttribute("zia-newtab-pane", "true");
+      bar.style.setProperty("--zia-pane-bg", "transparent");
+      container.style.setProperty("--zia-pane-bg", "transparent");
+      bar.toggleAttribute("light", root.hasAttribute("zia-light"));
+      if (typeof syncNewTabBrowserTransparency === "function") {
+        syncNewTabBrowserTransparency(browser, browser.currentURI);
+      }
+      bar.querySelector(".zia-pane-host").textContent = "";
+      bar.querySelector(".zia-pane-rest").textContent = "";
     } else {
       bar.removeAttribute("zia-chat-pane");
+      bar.removeAttribute("zia-newtab-pane");
       bar.querySelector(".zia-pane-host").textContent = isBlankNewTab ? "" : host || title;
       bar.querySelector(".zia-pane-rest").textContent =
         !isBlankNewTab && host && title && title !== host && !isHomePage ? ` / ${title}` : "";
@@ -13033,7 +13076,10 @@
     if (!bar || !browser) {
       return;
     }
-    if (typeof isZiaChat === "function" && isZiaChat(browser.currentURI)) {
+    if (
+      (typeof isZiaChat === "function" && isZiaChat(browser.currentURI)) ||
+      isTransparentNewTabURI(browser.currentURI)
+    ) {
       bar.style.setProperty("--zia-pane-bg", "transparent");
       container.style.setProperty("--zia-pane-bg", "transparent");
       bar.toggleAttribute("light", root.hasAttribute("zia-light"));

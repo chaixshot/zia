@@ -1296,6 +1296,9 @@
       pushSettingsToNewTab(doc, settings);
     }
     applyNewTabToolbarColor(theme);
+    for (const bar of gBrowser?.tabpanels?.querySelectorAll?.('.zia-pane-bar:is([zia-newtab-pane="true"], [zia-chat-pane="true"])') || []) {
+      bar.toggleAttribute("light", !!theme?.light);
+    }
     if (typeof broadcastToZiaChats === "function") {
       broadcastToZiaChats(theme);
     }
@@ -2319,6 +2322,9 @@
       return;
     }
     lastBroadcastThemeJson = themeJson;
+    for (const bar of gBrowser?.tabpanels?.querySelectorAll?.('.zia-pane-bar:is([zia-newtab-pane="true"], [zia-chat-pane="true"])') || []) {
+      bar.toggleAttribute("light", !!theme?.light);
+    }
     if (typeof broadcastToZiaChats === "function") {
       broadcastToZiaChats(theme);
     }

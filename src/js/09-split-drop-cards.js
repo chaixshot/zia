@@ -508,12 +508,25 @@
     try {
       const uri = browser?.currentURI;
       if (uri) {
+        const isTransparentNT =
+          typeof isZiaNewTab === "function" &&
+          isZiaNewTab(uri) &&
+          (typeof newTabDiaPageEnabled !== "function" || newTabDiaPageEnabled());
+        const isChat = typeof isZiaChat === "function" && isZiaChat(uri);
+        if (isChat) {
+          bar.setAttribute("zia-chat-pane", "true");
+          bar.toggleAttribute("light", root.hasAttribute("zia-light"));
+        } else if (isTransparentNT) {
+          bar.setAttribute("zia-newtab-pane", "true");
+          bar.toggleAttribute("light", root.hasAttribute("zia-light"));
+        }
         isBlankNewTab =
+          isTransparentNT ||
           uri.spec === "about:blank" ||
           uri.spec === "about:newtab" ||
           uri.spec === "about:home" ||
           uri.spec === "chrome://browser/content/blanktab.html";
-        if (!isMultiviewURI(uri) && !isBlankNewTab) {
+        if (!isMultiviewURI(uri) && !isBlankNewTab && !isChat) {
           host = /^https?$/.test(uri.scheme) ? uri.displayHost.replace(/^www\./, "") : uri.spec;
         }
         isHomePage = (uri.filePath === "/" || uri.filePath === "") && !uri.query && !uri.ref;

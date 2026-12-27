@@ -273,10 +273,10 @@
   margin-bottom: 0 !important;
 }
 
-/* Match the live Chat pane's overlaid transparent header on the split drag card
-   so the full-height Chat snapshot is never cropped or pushed down by 36px */
-.zia-drag-card:has(> .zia-pane-bar[zia-chat-pane="true"]) {
-  & > .zia-pane-bar[zia-chat-pane="true"] {
+/* Match the live Chat & New Tab panes' overlaid transparent header on the split drag card
+   so full-height snapshots are never cropped or pushed down by 36px */
+.zia-drag-card:has(> .zia-pane-bar:is([zia-chat-pane="true"], [zia-newtab-pane="true"])) {
+  & > .zia-pane-bar:is([zia-chat-pane="true"], [zia-newtab-pane="true"]) {
     position: absolute !important;
     inset: 0 0 auto 0 !important;
     z-index: 4 !important;

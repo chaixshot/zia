@@ -7346,6 +7346,17 @@ findbar {
   translate: none !important;
 }
 
+.zia-pane-bar[zia-newtab-pane="true"] {
+  background-color: transparent !important;
+  border-bottom-color: transparent !important;
+  border-top-color: transparent !important;
+}
+
+.browserContainer:has(> .zia-pane-bar[zia-newtab-pane="true"]) > .browserStack {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
 .zia-pane-bar {
   --zia-pane-fg: rgb(251, 251, 254);
   --zia-pane-hover: rgba(255, 255, 255, 0.09);
@@ -7644,7 +7655,7 @@ findbar {
   }
 
   /* split view: each pane's toolbar sits at the bottom of its pane */
-  & .browserContainer:has(> .zia-pane-bar) > .browserStack {
+  & .browserContainer:has(> .zia-pane-bar:not([zia-chat-pane="true"], [zia-newtab-pane="true"])) > .browserStack {
     margin-top: 0 !important;
     margin-bottom: var(--zia-toolbar-height) !important;
   }
@@ -13231,10 +13242,10 @@ zen-workspace-creation {
   margin-bottom: 0 !important;
 }
 
-/* Match the live Chat pane's overlaid transparent header on the split drag card
-   so the full-height Chat snapshot is never cropped or pushed down by 36px */
-.zia-drag-card:has(> .zia-pane-bar[zia-chat-pane="true"]) {
-  & > .zia-pane-bar[zia-chat-pane="true"] {
+/* Match the live Chat & New Tab panes' overlaid transparent header on the split drag card
+   so full-height snapshots are never cropped or pushed down by 36px */
+.zia-drag-card:has(> .zia-pane-bar:is([zia-chat-pane="true"], [zia-newtab-pane="true"])) {
+  & > .zia-pane-bar:is([zia-chat-pane="true"], [zia-newtab-pane="true"]) {
     position: absolute !important;
     inset: 0 0 auto 0 !important;
     z-index: 4 !important;

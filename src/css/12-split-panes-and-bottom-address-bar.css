@@ -364,6 +364,17 @@
   translate: none !important;
 }
 
+.zia-pane-bar[zia-newtab-pane="true"] {
+  background-color: transparent !important;
+  border-bottom-color: transparent !important;
+  border-top-color: transparent !important;
+}
+
+.browserContainer:has(> .zia-pane-bar[zia-newtab-pane="true"]) > .browserStack {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
 .zia-pane-bar {
   --zia-pane-fg: rgb(251, 251, 254);
   --zia-pane-hover: rgba(255, 255, 255, 0.09);
@@ -662,7 +673,7 @@
   }
 
   /* split view: each pane's toolbar sits at the bottom of its pane */
-  & .browserContainer:has(> .zia-pane-bar) > .browserStack {
+  & .browserContainer:has(> .zia-pane-bar:not([zia-chat-pane="true"], [zia-newtab-pane="true"])) > .browserStack {
     margin-top: 0 !important;
     margin-bottom: var(--zia-toolbar-height) !important;
   }
