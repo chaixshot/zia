@@ -7111,6 +7111,12 @@ findbar {
     visibility: hidden !important;
   }
 
+  /* Hide the bookmarks toolbar in split view so it doesn't overflow out of the
+     height-0 navbar wrapper and clip across the split panes. */
+  & #PersonalToolbar {
+    display: none !important;
+  }
+
   /* The window's buttons, over the end of the top-right pane's toolbar (11-split-panes.js,
      #524) */
   &:has(.zia-pane-bar[window-buttons]) #nav-bar > .titlebar-buttonbox-container {
