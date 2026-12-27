@@ -2291,11 +2291,16 @@
         translate: -50% 0 !important;
         z-index: 2 !important;
         opacity: 1 !important;
-        visibility: visible !important;
         pointer-events: none !important;
         color: rgb(255, 255, 255) !important;
         --zen-media-notes-animation: zen-note-sprite !important;
       }
+    }
+
+    & .zen-essentials-container[hidden] .tabbrowser-tab[soundplaying]:not([muted]) .zen-media-notes,
+    & .tabbrowser-tab[hidden][soundplaying]:not([muted]) .zen-media-notes {
+      display: none !important;
+      --zen-media-notes-animation: none !important;
     }
 
     & .tab-icon-overlay:not([crashed]) {

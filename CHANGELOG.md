@@ -4,6 +4,13 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.192] — 2026-12-27
+
+### Fixed
+- **Floating music notes leaking across workspaces on hidden container essentials (`src/css/04-tabs-sound-bars-and-essentials.css`):**
+  - Removed `visibility: visible !important` from `.zen-media-notes` so hidden `.zen-essentials-container[hidden="true"]` containers (and other hidden ancestors) properly conceal playing tabs' notes when switching workspaces.
+  - Explicitly disabled `.zen-media-notes` display and sprite animation inside `.zen-essentials-container[hidden]` and `.tabbrowser-tab[hidden]`.
+
 ## [2.122.191] — 2026-12-27
 
 ### Added
