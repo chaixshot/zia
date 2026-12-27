@@ -13,15 +13,8 @@
   </div>
 
   <main class="chat-shell" id="chat-shell">
-    <!-- Subtle sandbox bar & history dropdown -->
+    <!-- History & sandbox popover anchor (no permanent top bar clutter) -->
     <header class="chat-topbar" id="chat-topbar" aria-label="Chat controls">
-      <button type="button" class="sandbox-pill" id="sandbox-btn" title="Choose Antigravity sandbox folder (no writes outside)">
-        <svg viewBox="0 0 24 24" width="12.5" height="12.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
-        </svg>
-        <span class="sandbox-label" id="sandbox-label">Sandbox folder</span>
-      </button>
-
       <!-- Frosted chat history dropdown anchored under Chat / title header -->
       <div class="history-popover" id="history-popover" role="dialog" aria-label="Chat history" hidden>
         <div class="cp-search-wrap">
@@ -43,6 +36,15 @@
               </svg>
             </span>
             <span class="cp-row-text">New chat</span>
+          </button>
+          <button type="button" class="cp-row hp-sandbox-btn" id="sandbox-btn" title="Choose Antigravity sandbox folder (no writes outside)">
+            <span class="cp-row-icon">
+              <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+              </svg>
+            </span>
+            <span class="cp-row-text sandbox-label" id="sandbox-label">Sandbox folder</span>
+            <span class="cp-row-count">Sandbox</span>
           </button>
         </div>
         <div class="hp-list" id="hp-list" role="listbox" aria-label="Saved chats"></div>

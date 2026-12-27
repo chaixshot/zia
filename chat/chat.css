@@ -199,17 +199,18 @@ body {
   color: var(--nt-text-dim);
 }
 
-/* ---------- Message feed (matches Dia Image 3) ---------- */
+/* ---------- Message feed (matches Dia editorial proportions & bottom fade) ---------- */
 .chat-feed {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 20px 24px 20px;
+  padding: 28px clamp(26px, 8%, 58px) 44px;
   display: flex;
   flex-direction: column;
-  gap: 26px;
+  gap: 28px;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 34px), transparent 100%);
 }
 
 .chat-feed[hidden] {
@@ -217,6 +218,9 @@ body {
 }
 
 .msg-turn {
+  width: 100%;
+  max-width: 660px;
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -242,13 +246,13 @@ body {
 }
 
 .msg-user-bubble {
-  max-width: min(82%, 440px);
-  padding: 10px 16px;
-  border-radius: 20px;
+  max-width: min(82%, 460px);
+  padding: 12px 19px;
+  border-radius: 22px;
   background: var(--chat-user-bg);
   color: var(--chat-user-ink);
-  font-size: 13.5px;
-  line-height: 1.46;
+  font-size: 14.5px;
+  line-height: 1.45;
   white-space: pre-wrap;
   word-break: break-word;
   user-select: text;
@@ -396,7 +400,8 @@ body {
 }
 
 .msg-assistant {
-  max-width: min(94%, 560px);
+  width: 100%;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -550,9 +555,9 @@ body {
 }
 
 .msg-assistant-body {
-  font-size: 13.5px;
-  line-height: 1.6;
-  color: var(--nt-text);
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: color-mix(in srgb, var(--nt-text) 95%, transparent);
   word-break: break-word;
   user-select: text;
 }
@@ -571,7 +576,7 @@ body {
 }
 
 .msg-assistant-body .md-p {
-  margin: 0 0 10px;
+  margin: 0 0 13px;
 }
 
 .msg-assistant-body strong {
@@ -592,19 +597,19 @@ body {
 }
 
 .msg-assistant-body .md-h {
-  margin: 16px 0 8px;
-  font-weight: 640;
-  line-height: 1.32;
-  letter-spacing: -0.014em;
+  margin: 20px 0 9px;
+  font-weight: 620;
+  line-height: 1.35;
+  letter-spacing: -0.012em;
   color: var(--nt-text);
 }
 
 .msg-assistant-body .md-h1 {
-  font-size: 17px;
+  font-size: 16.5px;
 }
 
 .msg-assistant-body .md-h2 {
-  font-size: 15.5px;
+  font-size: 15.2px;
 }
 
 .msg-assistant-body .md-h3 {
@@ -614,18 +619,18 @@ body {
 .msg-assistant-body .md-h4,
 .msg-assistant-body .md-h5,
 .msg-assistant-body .md-h6 {
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .msg-assistant-body .md-ul,
 .msg-assistant-body .md-ol {
-  margin: 6px 0 10px;
-  padding-left: 1.4em;
+  margin: 8px 0 14px;
+  padding-left: 1.25em;
 }
 
 .msg-assistant-body li {
-  margin: 4px 0;
-  padding-left: 2px;
+  margin: 8px 0;
+  padding-left: 3px;
 }
 
 .msg-assistant-body li::marker {
@@ -857,11 +862,14 @@ body {
 /* ---------- Bottom composer dock (matches New Tab refined matte searchbox) ---------- */
 .composer-dock {
   flex: none;
-  padding: 8px 14px 14px;
+  padding: 4px clamp(16px, 4.5%, 34px) 16px;
 }
 
 .composer {
   position: relative;
+  width: 100%;
+  max-width: 736px;
+  margin-inline: auto;
   border-radius: 20px;
   background: var(--nt-card-bg);
   border: 1px solid var(--nt-card-border);
@@ -1155,17 +1163,18 @@ body {
   cursor: pointer;
 }
 
-/* ---------- Subtle top bar (sandbox folder picker + history + new chat) ---------- */
+/* ---------- Popover anchor (sandbox picker moved into Chat dropdown for a clean Dia canvas) ---------- */
 .chat-topbar {
   position: relative;
   flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 16px 2px;
-  min-height: 30px;
+  height: 0;
+  min-height: 0;
+  padding: 0;
   z-index: 20;
+}
+
+.hp-sandbox-btn {
+  color: var(--nt-text-dim);
 }
 
 .topbar-actions {

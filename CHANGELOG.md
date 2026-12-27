@@ -4,6 +4,14 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.196] — 2026-12-27
+
+### Improved
+- **Dia-matched Chat reading layout, typography & clean canvas (`chat/chat.css`, `chat/index.html`):**
+  - Widened horizontal side padding (`clamp(26px, 8%, 58px)`) and centered turns in a `660px` reading column (with a wider `736px` composer dock below) so messages and user bubbles frame symmetrically like Dia.
+  - Tuned assistant body typography (`14.5px`, `line-height: 1.65`), refined heading scale, increased bullet spacing (`8px` between items), and plumped the user message pill (`12px 19px`, `22px` radius).
+  - Added a subtle bottom fade mask on `.chat-feed` above the composer dock and moved the Sandbox folder selector into the `Chat / <title> ⌄` dropdown so the top of the chat canvas stays completely uncluttered.
+
 ## [2.122.195] — 2026-12-27
 
 ### Improved
