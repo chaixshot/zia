@@ -4,6 +4,15 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.195] — 2026-12-27
+
+### Improved
+- **Dia-style Zia Chat UI polish (`chat/chat.css`, `chat/chat.js`, `src/js/28z-chat-pane.js`):**
+  - Added an animated 3-dot accent thinking bubble (`.msg-thinking-bubble`) while waiting for the first response token.
+  - Added an expandable thinking/duration disclosure (`Thinking · Xs ›` / `Worked for Xs ›`) above assistant replies, wired to stream ACP `agent_thought_chunk` reasoning text and `tool_call` steps and persisted in `zia-chat-history.json`.
+  - Added a hover metadata row below user messages with timestamp (`5:12 PM`), Copy button, and functional inline Edit button (re-runs from that turn cleanly).
+  - Increased breathing room between user messages and assistant replies while tightening spacing between assistant replies and their action icons to match Dia.
+
 ## [2.122.194] — 2026-12-27
 
 ### Fixed

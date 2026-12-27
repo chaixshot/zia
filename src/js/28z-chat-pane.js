@@ -181,6 +181,8 @@
       turns.push({
         promptText,
         responseText,
+        thoughtText: typeof t.thoughtText === "string" ? t.thoughtText.slice(0, 32000) : "",
+        workedMs: Math.max(0, Math.min(3600000, Number(t.workedMs) || 0)),
         note,
         isError: !!t.isError,
         tabs,
@@ -652,9 +654,17 @@
             });
           }
         } else if (kind === "agent_thought_chunk") {
+          const thoughtText = extractAcpChunkText(update);
           dispatchChatEvent(doc, "ZiaChat:Stream", {
             requestId: activeId,
             type: "thought",
+            text: thoughtText || "",
+          });
+        } else if (kind === "tool_call" && typeof update.title === "string" && update.title.trim()) {
+          dispatchChatEvent(doc, "ZiaChat:Stream", {
+            requestId: activeId,
+            type: "tool",
+            title: update.title.trim().slice(0, 200),
           });
         }
       });

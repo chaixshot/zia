@@ -916,6 +916,8 @@
       turns: messages.map((m) => ({
         promptText: m.promptText || "",
         responseText: m.responseText || "",
+        thoughtText: m.thoughtText || "",
+        workedMs: Number(m.workedMs) || 0,
         note: m.note || "",
         isError: !!m.isError,
         tabs: (m.tabs || []).map((t) => ({
@@ -934,13 +936,92 @@
     document.dispatchEvent(new CustomEvent("ZiaChat:SaveThread", { detail: JSON.stringify({ thread }) }));
   }
 
+  function formatMessageTime(ts) {
+    try {
+      return new Date(Number(ts) || Date.now()).toLocaleTimeString([], {
+        hour: "numeric",
+        minute: "2-digit",
+      });
+    } catch {
+      return "";
+    }
+  }
+
+  function formatWorkedDuration(ms) {
+    const totalSec = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+    if (totalSec < 1) return "<1s";
+    if (totalSec < 60) return `${totalSec}s`;
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return secs ? `${mins}m ${secs}s` : `${mins}m`;
+  }
+
+  function makeThinkingBubble() {
+    const bubble = document.createElement("div");
+    bubble.className = "msg-thinking-bubble";
+    bubble.setAttribute("role", "status");
+    bubble.setAttribute("aria-label", "Thinking");
+    for (let i = 0; i < 3; i++) {
+      const dot = document.createElement("span");
+      dot.className = "msg-thinking-dot";
+      bubble.append(dot);
+    }
+    return bubble;
+  }
+
+  function stopThoughtTimer(turnState) {
+    if (turnState?.thoughtTimer) {
+      clearInterval(turnState.thoughtTimer);
+      turnState.thoughtTimer = 0;
+    }
+  }
+
+  function finalizeTurnThinking(turnState) {
+    if (!turnState || turnState.thinkingFinalized) {
+      return;
+    }
+    turnState.thinkingFinalized = true;
+    stopThoughtTimer(turnState);
+    const elapsed = Math.max(0, Date.now() - (turnState.startedAt || Date.now()));
+    turnState.workedMs = elapsed;
+    if (turnState.record) {
+      turnState.record.thoughtText = turnState.thoughtText || "";
+      turnState.record.workedMs = elapsed;
+    }
+    turnState.setThoughtState?.({
+      working: false,
+      workedMs: elapsed,
+      thoughtText: turnState.thoughtText || "",
+    });
+  }
+
   function sendPromptToHost(turnState) {
     activeTurn = turnState;
     turnsById.set(turnState.requestId, turnState);
     turnState.responseText = "";
+    turnState.thoughtText = "";
+    turnState.workedMs = 0;
+    turnState.startedAt = Date.now();
+    turnState.thinkingFinalized = false;
     turnState.hasChunk = false;
-    turnState.bodyEl.textContent = "Thinking...";
+    turnState.bodyEl.replaceChildren(makeThinkingBubble());
     turnState.bodyEl.classList.add("is-pending");
+    turnState.setThoughtState?.({ working: true, workedMs: 0, thoughtText: "" });
+    stopThoughtTimer(turnState);
+    turnState.thoughtTimer = setInterval(() => {
+      if (turnState.hasChunk || turnState.thinkingFinalized) {
+        stopThoughtTimer(turnState);
+        return;
+      }
+      const elapsed = Date.now() - turnState.startedAt;
+      if (elapsed >= 1200 || turnState.thoughtText) {
+        turnState.setThoughtState?.({
+          working: true,
+          workedMs: elapsed,
+          thoughtText: turnState.thoughtText || "",
+        });
+      }
+    }, 500);
     turnState.noteEl.textContent = "";
     turnState.noteEl.classList.remove("is-error");
     turnState.noteEl.hidden = true;
@@ -972,9 +1053,60 @@
     );
   }
 
-  function buildTurnElement({ promptText, images = [], tabs = [], responseText = "", note = "", isError = false, pending = false }) {
+  function rerunFromEditedTurn(record, nextText) {
+    const clean = (nextText || "").trim();
+    if (!clean) {
+      return;
+    }
+    const idx = messages.indexOf(record);
+    if (idx === -1) {
+      return;
+    }
+    if (activeTurn?.renderRaf) {
+      cancelAnimationFrame(activeTurn.renderRaf);
+      activeTurn.renderRaf = 0;
+    }
+    if (activeTurn) {
+      stopThoughtTimer(activeTurn);
+      document.dispatchEvent(new CustomEvent("ZiaChat:Cancel"));
+      activeTurn = null;
+    }
+    turnsById.clear();
+    document.dispatchEvent(new CustomEvent("ZiaChat:NewSession"));
+
+    messages = messages.slice(0, idx);
+    while (feedEl.children.length > idx) {
+      feedEl.lastElementChild?.remove();
+    }
+    needsHistoryReplay = messages.length > 0;
+    if (idx === 0) {
+      currentThreadTitle = clean.slice(0, 64);
+      notifyTitle(currentThreadTitle);
+    }
+    const tabsForTurn = [...attachedTabs.values()];
+    appendTurn(clean, [], tabsForTurn, visionEnabled);
+  }
+
+  function buildTurnElement({
+    promptText,
+    images = [],
+    tabs = [],
+    responseText = "",
+    thoughtText = "",
+    workedMs = 0,
+    note = "",
+    isError = false,
+    pending = false,
+    ts = Date.now(),
+    record = null,
+  }) {
     const turn = document.createElement("div");
     turn.className = "msg-turn";
+
+    const copySvg = (size = 13.5) =>
+      svgIcon(["M8 8m0 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2z", "M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"], size);
+    const editSvg = (size = 13) =>
+      svgIcon(["M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"], size);
 
     // User bubble (right-aligned Dia accent pill)
     const userWrap = document.createElement("div");
@@ -1037,22 +1169,164 @@
       }
       userWrap.append(imgTags);
     }
+    let bubbleEl = null;
     if (promptText) {
-      const bubble = document.createElement("div");
-      bubble.className = "msg-user-bubble";
-      bubble.textContent = promptText;
-      userWrap.append(bubble);
+      bubbleEl = document.createElement("div");
+      bubbleEl.className = "msg-user-bubble";
+      bubbleEl.textContent = promptText;
+      userWrap.append(bubbleEl);
     }
+
+    // Hover info row under user message: timestamp + copy + edit (matches Dia)
+    const userMeta = document.createElement("div");
+    userMeta.className = "msg-user-meta";
+    const timeEl = document.createElement("span");
+    timeEl.className = "msg-user-time";
+    timeEl.textContent = formatMessageTime(ts);
+    userMeta.append(timeEl);
+
+    if (promptText) {
+      const userCopyBtn = document.createElement("button");
+      userCopyBtn.type = "button";
+      userCopyBtn.className = "msg-user-meta-btn";
+      userCopyBtn.title = "Copy message";
+      userCopyBtn.setAttribute("aria-label", "Copy message");
+      userCopyBtn.append(copySvg(12.5));
+      userCopyBtn.addEventListener("click", () => {
+        navigator.clipboard?.writeText(promptText).catch(() => {});
+        userCopyBtn.replaceChildren(svgIcon(["M20 6 9 17l-5-5"], 12.5));
+        setTimeout(() => userCopyBtn.replaceChildren(copySvg(12.5)), 1200);
+      });
+      userMeta.append(userCopyBtn);
+
+      if (record) {
+        const userEditBtn = document.createElement("button");
+        userEditBtn.type = "button";
+        userEditBtn.className = "msg-user-meta-btn";
+        userEditBtn.title = "Edit message";
+        userEditBtn.setAttribute("aria-label", "Edit message");
+        userEditBtn.append(editSvg(12.5));
+        userEditBtn.addEventListener("click", () => {
+          if (!bubbleEl || userWrap.querySelector(".msg-edit-box")) {
+            return;
+          }
+          bubbleEl.hidden = true;
+          userMeta.hidden = true;
+          const editBox = document.createElement("div");
+          editBox.className = "msg-edit-box";
+          const ta = document.createElement("textarea");
+          ta.className = "msg-edit-input";
+          ta.value = promptText;
+          ta.rows = Math.min(6, Math.max(1, promptText.split("\n").length));
+          const editActions = document.createElement("div");
+          editActions.className = "msg-edit-actions";
+          const cancelBtn = document.createElement("button");
+          cancelBtn.type = "button";
+          cancelBtn.className = "msg-edit-btn";
+          cancelBtn.textContent = "Cancel";
+          const saveBtn = document.createElement("button");
+          saveBtn.type = "button";
+          saveBtn.className = "msg-edit-btn is-primary";
+          saveBtn.textContent = "Send";
+          const closeEditor = () => {
+            editBox.remove();
+            bubbleEl.hidden = false;
+            userMeta.hidden = false;
+          };
+          const commitEdit = () => {
+            const next = ta.value.trim();
+            if (!next) return;
+            closeEditor();
+            rerunFromEditedTurn(record, next);
+          };
+          cancelBtn.addEventListener("click", closeEditor);
+          saveBtn.addEventListener("click", commitEdit);
+          ta.addEventListener("keydown", (ev) => {
+            if (ev.key === "Escape") {
+              ev.preventDefault();
+              closeEditor();
+            } else if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
+              ev.preventDefault();
+              commitEdit();
+            }
+          });
+          editActions.append(cancelBtn, saveBtn);
+          editBox.append(ta, editActions);
+          userWrap.append(editBox);
+          ta.focus();
+          ta.setSelectionRange(ta.value.length, ta.value.length);
+        });
+        userMeta.append(userEditBtn);
+      }
+    }
+    userWrap.append(userMeta);
     turn.append(userWrap);
 
     // Assistant reply
     const asst = document.createElement("div");
     asst.className = "msg-assistant";
 
+    // Expandable thinking indicator ("Worked for 15s >" / "Thinking · 3s >")
+    const thoughtWrap = document.createElement("div");
+    thoughtWrap.className = "msg-thought";
+    thoughtWrap.hidden = true;
+
+    const thoughtToggle = document.createElement("button");
+    thoughtToggle.type = "button";
+    thoughtToggle.className = "msg-thought-toggle";
+    thoughtToggle.setAttribute("aria-expanded", "false");
+    const thoughtLabel = document.createElement("span");
+    thoughtLabel.className = "msg-thought-label";
+    const thoughtChevron = chevronRightSvg(12.5);
+    thoughtChevron.classList.add("msg-thought-chevron");
+    thoughtToggle.append(thoughtLabel, thoughtChevron);
+
+    const thoughtBody = document.createElement("div");
+    thoughtBody.className = "msg-thought-body";
+    thoughtBody.hidden = true;
+
+    thoughtToggle.addEventListener("click", () => {
+      const next = thoughtToggle.getAttribute("aria-expanded") !== "true";
+      thoughtToggle.setAttribute("aria-expanded", String(next));
+      thoughtBody.hidden = !next;
+    });
+
+    thoughtWrap.append(thoughtToggle, thoughtBody);
+
+    const setThoughtState = ({ working = false, workedMs: wMs = 0, thoughtText: tText = "" }) => {
+      const cleanThought = String(tText || "").trim();
+      const show = working ? !!(cleanThought || wMs >= 1200) : !!(cleanThought || wMs >= 1000);
+      thoughtWrap.hidden = !show;
+      if (!show) {
+        return;
+      }
+      thoughtToggle.classList.toggle("is-working", !!working);
+      if (working) {
+        const secs = Math.floor(Math.max(0, wMs) / 1000);
+        thoughtLabel.textContent = secs >= 1 ? `Thinking \u00b7 ${formatWorkedDuration(wMs)}` : "Thinking";
+      } else {
+        thoughtLabel.textContent = `Worked for ${formatWorkedDuration(wMs)}`;
+      }
+      if (cleanThought) {
+        thoughtBody.replaceChildren(renderMarkdownBlocks(cleanThought));
+      } else {
+        const fallback = document.createElement("p");
+        fallback.className = "md-p";
+        fallback.textContent = working
+          ? "Reasoning through your request..."
+          : `Completed in ${formatWorkedDuration(wMs)}.`;
+        thoughtBody.replaceChildren(fallback);
+      }
+    };
+
+    if (!pending && (thoughtText || workedMs >= 1000)) {
+      setThoughtState({ working: false, workedMs, thoughtText });
+    }
+
     const body = document.createElement("div");
     body.className = pending ? "msg-assistant-body is-pending" : "msg-assistant-body";
     if (pending) {
-      body.textContent = "Thinking...";
+      body.replaceChildren(makeThinkingBubble());
     } else if (responseText) {
       body.replaceChildren(renderMarkdownBlocks(responseText));
     } else {
@@ -1106,16 +1380,15 @@
     copyBtn.className = "msg-action-btn";
     copyBtn.title = "Copy";
     copyBtn.setAttribute("aria-label", "Copy response");
-    const copySvg = () => svgIcon(["M8 8m0 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2z", "M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"]);
-    copyBtn.append(copySvg());
+    copyBtn.append(copySvg(14));
     copyBtn.addEventListener("click", () => {
       navigator.clipboard?.writeText(copySourceText()).catch(() => {});
       copyBtn.replaceChildren(svgIcon(["M20 6 9 17l-5-5"]));
-      setTimeout(() => copyBtn.replaceChildren(copySvg()), 1200);
+      setTimeout(() => copyBtn.replaceChildren(copySvg(14)), 1200);
     });
 
     actions.append(upBtn, downBtn, copyBtn);
-    asst.append(body, noteEl, authRow, actions);
+    asst.append(thoughtWrap, body, noteEl, authRow, actions);
     turn.append(asst);
     return {
       turn,
@@ -1123,6 +1396,7 @@
       noteEl,
       authRow,
       actions,
+      setThoughtState,
       setCopySource(fn) {
         copySourceText = fn;
       },
@@ -1142,6 +1416,8 @@
       })),
       images: images.map((im) => ({ name: im.name || "image", mimeType: im.mimeType || "" })),
       responseText: "",
+      thoughtText: "",
+      workedMs: 0,
       note: "",
       isError: false,
       ts: now,
@@ -1160,7 +1436,7 @@
       notifyTitle(currentThreadTitle);
     }
 
-    const dom = buildTurnElement({ promptText, images, tabs: tabsForTurn, pending: true });
+    const dom = buildTurnElement({ promptText, images, tabs: tabsForTurn, pending: true, ts: now, record });
     const requestId = `req-${Date.now().toString(36)}-${++reqSeq}`;
     const turnState = {
       requestId,
@@ -1171,7 +1447,13 @@
       noteEl: dom.noteEl,
       authRowEl: dom.authRow,
       actionsEl: dom.actions,
+      setThoughtState: dom.setThoughtState,
       responseText: "",
+      thoughtText: "",
+      workedMs: 0,
+      startedAt: now,
+      thoughtTimer: 0,
+      thinkingFinalized: false,
       hasChunk: false,
       record,
     };
@@ -1692,14 +1974,32 @@
     if (data.type === "chunk" && typeof data.text === "string") {
       if (!turnState.hasChunk) {
         turnState.hasChunk = true;
+        finalizeTurnThinking(turnState);
         turnState.bodyEl.classList.remove("is-pending");
         turnState.bodyEl.textContent = "";
       }
       turnState.responseText += data.text;
       scheduleTurnMarkdown(turnState);
     } else if (data.type === "thought") {
+      if (typeof data.text === "string" && data.text) {
+        turnState.thoughtText = (turnState.thoughtText || "") + data.text;
+      }
       if (!turnState.hasChunk) {
-        turnState.bodyEl.textContent = "Thinking...";
+        turnState.setThoughtState?.({
+          working: true,
+          workedMs: Date.now() - (turnState.startedAt || Date.now()),
+          thoughtText: turnState.thoughtText || "",
+        });
+      }
+    } else if (data.type === "tool" && typeof data.title === "string" && data.title.trim()) {
+      const stepLine = `- ${data.title.trim()}`;
+      turnState.thoughtText = turnState.thoughtText ? `${turnState.thoughtText}\n${stepLine}` : stepLine;
+      if (!turnState.hasChunk) {
+        turnState.setThoughtState?.({
+          working: true,
+          workedMs: Date.now() - (turnState.startedAt || Date.now()),
+          thoughtText: turnState.thoughtText,
+        });
       }
     } else if (data.type === "blocked") {
       const reason = data.reason || "Blocked write outside sandbox folder.";
@@ -1712,6 +2012,7 @@
       }
       scrollFeedToBottom(false);
     } else if (data.type === "done") {
+      finalizeTurnThinking(turnState);
       if (!turnState.hasChunk) {
         turnState.bodyEl.classList.remove("is-pending");
         turnState.bodyEl.textContent = data.stopReason === "cancelled" ? "Stopped." : "(No response)";
@@ -1720,7 +2021,9 @@
       }
       if (turnState.record) {
         turnState.record.responseText = turnState.responseText;
-        turnState.record.ts = Date.now();
+        turnState.record.thoughtText = turnState.thoughtText || "";
+        turnState.record.workedMs = turnState.workedMs || 0;
+        turnState.record.ts = turnState.record.ts || Date.now();
       }
       turnState.actionsEl.hidden = !turnState.responseText;
       if (activeTurn === turnState) {
@@ -1733,6 +2036,8 @@
       }
       scrollFeedToBottom(false);
     } else if (data.type === "auth_required") {
+      stopThoughtTimer(turnState);
+      turnState.setThoughtState?.({ working: false, workedMs: 0, thoughtText: "" });
       turnState.bodyEl.classList.remove("is-pending");
       turnState.bodyEl.textContent = "Sign in to your Google Antigravity account to chat.";
       turnState.authRowEl.replaceChildren();
@@ -1755,6 +2060,8 @@
       }
       scrollFeedToBottom(true);
     } else if (data.type === "error") {
+      stopThoughtTimer(turnState);
+      finalizeTurnThinking(turnState);
       turnState.bodyEl.classList.remove("is-pending");
       if (!turnState.hasChunk) {
         turnState.bodyEl.textContent = "Could not get a reply from Antigravity.";
@@ -1859,6 +2166,7 @@
       activeTurn.renderRaf = 0;
     }
     if (activeTurn) {
+      stopThoughtTimer(activeTurn);
       document.dispatchEvent(new CustomEvent("ZiaChat:Cancel"));
       activeTurn = null;
     }
@@ -1874,6 +2182,8 @@
       tabs: Array.isArray(t.tabs) ? t.tabs : [],
       images: Array.isArray(t.images) ? t.images : [],
       responseText: t.responseText || "",
+      thoughtText: t.thoughtText || "",
+      workedMs: Number(t.workedMs) || 0,
       note: t.note || "",
       isError: !!t.isError,
       ts: t.ts || thread.updatedAt || Date.now(),
@@ -1886,9 +2196,13 @@
         images: m.images,
         tabs: m.tabs,
         responseText: m.responseText,
+        thoughtText: m.thoughtText,
+        workedMs: m.workedMs,
         note: m.note,
         isError: m.isError,
         pending: false,
+        ts: m.ts,
+        record: m,
       });
       feedEl.append(dom.turn);
     }
@@ -2071,6 +2385,7 @@
       activeTurn.renderRaf = 0;
     }
     if (activeTurn) {
+      stopThoughtTimer(activeTurn);
       document.dispatchEvent(new CustomEvent("ZiaChat:Cancel"));
       activeTurn = null;
     }
