@@ -3116,6 +3116,7 @@
   // Zero startup disk I/O or tab-list work: shortcuts, favicons and queries
   // only run when a Zia new tab page is actually opened or interacted with.
   const ZIA_NEWTAB_URL = "chrome://sine/content/zia/newtab/index.html";
+  const ZIA_NEWTAB_ICON_URL = "chrome://sine/content/zia/icons/newtab-dia.svg";
   const ZIA_NEWTAB_LENS_UPLOAD_URL = "https://lens.google.com/v3/upload";
   const ZIA_NEWTAB_MAX_IMAGE_BYTES = 15 * 1024 * 1024;
   const ZIA_NEWTAB_PREF = "zia.newtab.dia-page";
@@ -5906,12 +5907,29 @@
     );
   }
 
+  function syncNewTabIcon(browser) {
+    if (!browser) {
+      return;
+    }
+    try {
+      const tab = gBrowser?.getTabForBrowser?.(browser);
+      if (!tab || tab.closing) {
+        return;
+      }
+      if (tab.getAttribute("image") !== ZIA_NEWTAB_ICON_URL) {
+        gBrowser.setIcon?.(tab, ZIA_NEWTAB_ICON_URL);
+      }
+    } catch {}
+  }
+
   function attachZiaNewTabDoc(doc) {
     if (!doc || ZIA_NEWTAB_DOCS.has(doc)) {
       return;
     }
     ZIA_NEWTAB_DOCS.add(doc);
-    syncNewTabBrowserTransparency(doc.defaultView?.browsingContext?.embedderElement);
+    const embedBrowser = doc.defaultView?.browsingContext?.embedderElement;
+    syncNewTabBrowserTransparency(embedBrowser);
+    syncNewTabIcon(embedBrowser);
 
     const onRequest = async (event) => {
       let msg;
@@ -6298,6 +6316,7 @@
               const doc = tab.linkedBrowser.contentDocument;
               if (doc && isZiaNewTab(doc.documentURI)) {
                 attachZiaNewTabDoc(doc);
+                syncNewTabIcon(tab.linkedBrowser);
                 if (!focusAddressBarOnNewTab()) {
                   const st = window.gURLBar?.getBrowserState?.(tab.linkedBrowser);
                   if (st) {
@@ -6398,6 +6417,7 @@
         return;
       }
       attachZiaNewTabDoc(doc);
+      syncNewTabIcon(browser);
       const spaceId = newTabSpaceId(doc);
       if (ZIA_NEWTAB_DOC_SPACE.get(doc) !== spaceId) {
         ZIA_NEWTAB_DOC_SPACE.set(doc, spaceId);
@@ -6524,6 +6544,9 @@
           return;
         }
         syncNewTabBrowserTransparency(browser, location);
+        if (isZiaNewTab(location)) {
+          syncNewTabIcon(browser);
+        }
         if (browser === gBrowser?.selectedBrowser) {
           applyNewTabToolbarColor();
         }
@@ -6538,6 +6561,7 @@
       const doc = browser?.contentDocument;
       if (doc && isZiaNewTab(doc.documentURI)) {
         attachZiaNewTabDoc(doc);
+        syncNewTabIcon(browser);
       }
     }
     applyNewTabToolbarColor();

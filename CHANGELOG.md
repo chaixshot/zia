@@ -4,6 +4,12 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.204] — 2026-12-27
+
+### Added
+- **Dia arch favicon on Zia New Tab tabs (`icons/newtab-dia.svg`, `newtab/index.html`, `src/js/05b-newtab-page.js`, `src/css/04-tabs-sound-bars-and-essentials.css`):**
+  - Added a crisp Dia arch SVG icon for Zia New Tab tabs (adapting automatically to dark and light themes via `context-fill`) and synced it immediately on preloaded, newly opened, and restored New Tabs.
+
 ## [2.122.203] — 2026-12-27
 
 ### Fixed

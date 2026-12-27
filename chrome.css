@@ -2493,6 +2493,12 @@
   content: url("chrome://sine/content/zia/icons/tab-blank.svg") !important;
 }
 
+.tabbrowser-tab .tab-icon-image[src="chrome://sine/content/zia/icons/newtab-dia.svg"] {
+  -moz-context-properties: fill, fill-opacity !important;
+  fill: currentColor !important;
+  fill-opacity: 0.85 !important;
+}
+
 /* Asleep (unloaded) tabs and essentials fade their icon and title to about
    half; a folder does too once every tab in it is asleep. The selected tab
    is always awake. Off by default, on in Zia's settings.
