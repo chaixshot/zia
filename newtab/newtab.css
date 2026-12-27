@@ -195,7 +195,7 @@ body {
 }
 
 .center {
-  width: min(630px, calc(100vw - 64px));
+  width: min(736px, calc(100vw - 64px));
   display: flex;
   flex-direction: column;
   align-items: center;

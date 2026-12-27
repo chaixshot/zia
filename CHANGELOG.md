@@ -4,6 +4,12 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.199] — 2026-12-27
+
+### Improved
+- **Matched New Tab searchbox width to New Chat (`newtab/newtab.css`):**
+  - Widened `.center` from `630px` to `736px` (`width: min(736px, calc(100vw - 64px))`) so the New Tab searchbox matches the New Chat composer width (`736px`).
+
 ## [2.122.198] — 2026-12-27
 
 ### Improved
