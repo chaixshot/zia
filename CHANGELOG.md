@@ -4,6 +4,12 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.205] — 2026-12-27
+
+### Improved
+- **Refined Dia arch emblem & New Tab favicon contour (`newtab/index.html`, `newtab/newtab.js`, `icons/newtab-dia.svg`):**
+  - Updated the arch silhouette (plus its hover/sweep glow LUT, 3D settings flip morph, settings header glyph, and 16px sidebar favicon) to match Dia's exact circular upper contour, subtle lower inward taper, and tighter bottom corners.
+
 ## [2.122.204] — 2026-12-27
 
 ### Added
