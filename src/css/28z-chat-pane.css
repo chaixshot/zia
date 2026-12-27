@@ -70,13 +70,16 @@
 
 #zia-add-popover[hidden],
 .zia-add-view-main[hidden],
+.zia-add-view-essentials[hidden],
 .zia-add-view-customize[hidden],
 .zia-add-custom-divider[hidden],
-.zia-add-custom-list[hidden] {
+.zia-add-custom-list[hidden],
+#zia-add-ess-close-peek[hidden] {
   display: none !important;
 }
 
 .zia-add-view-main,
+.zia-add-view-essentials,
 .zia-add-view-customize {
   position: relative;
   z-index: 1;
@@ -366,6 +369,345 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ---------- Dedicated Essentials Peek tile sticker & picker ---------- */
+.zia-ess-sticker-card {
+  width: 56px;
+  height: 40px;
+  padding: 4.5px;
+  border-radius: 11px;
+  background: #2f3036;
+  border: 2.3px solid rgba(255, 255, 255, 0.94);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.28);
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  gap: 3px;
+}
+
+.zia-ess-sticker-card.is-peeking {
+  border-color: color-mix(in srgb, var(--zia-chat-accent, #c46a82) 70%, #ffffff);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--zia-chat-accent, #c46a82) 38%, transparent), 0 3px 8px rgba(0, 0, 0, 0.28);
+}
+
+.zia-ess-sticker-cell {
+  border-radius: 4.5px;
+  background: rgba(255, 255, 255, 0.14);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.zia-ess-sticker-cell.is-placeholder {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.zia-ess-sticker-cell .zia-add-row-icon {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.zia-ess-sticker-cell .zia-add-pin-favicon {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+}
+
+.zia-ess-sticker-cell .zia-add-pin-mono {
+  font-size: 9px;
+}
+
+.zia-add-ess-head-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.zia-add-ess-back-btn {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.zia-add-ess-back-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.96);
+}
+
+:root[zia-light] .zia-add-ess-back-btn {
+  color: rgba(20, 22, 30, 0.65);
+}
+
+:root[zia-light] .zia-add-ess-back-btn:hover {
+  background: rgba(20, 24, 34, 0.08);
+  color: rgba(20, 22, 30, 0.95);
+}
+
+.zia-add-ess-row {
+  appearance: none;
+  width: 100%;
+  min-height: 38px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.zia-add-ess-row:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.085);
+}
+
+:root[zia-light] .zia-add-ess-row:hover:not(:disabled) {
+  background: rgba(20, 24, 34, 0.065);
+}
+
+.zia-add-ess-row.is-peeking {
+  background: color-mix(in srgb, var(--zia-chat-accent, #c46a82) 18%, rgba(255, 255, 255, 0.05));
+}
+
+.zia-add-ess-row.is-current {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.zia-add-ess-status {
+  flex: none;
+  font-size: 11px;
+  font-weight: 540;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.zia-add-ess-row.is-peeking .zia-add-ess-status {
+  background: color-mix(in srgb, var(--zia-chat-accent, #c46a82) 48%, rgba(255, 255, 255, 0.14));
+  color: #ffffff;
+}
+
+:root[zia-light] .zia-add-ess-status {
+  background: rgba(20, 24, 34, 0.08);
+  color: rgba(20, 22, 30, 0.68);
+}
+
+.zia-add-ess-empty {
+  padding: 18px 10px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.56);
+}
+
+:root[zia-light] .zia-add-ess-empty {
+  color: rgba(20, 22, 30, 0.56);
+}
+
+/* ---------- Live Essential Peek side-by-side pane inside #tabbrowser-tabpanels ---------- */
+#tabbrowser-tabpanels[data-zia-ess-peek="true"]:not([zen-split-view="true"]) > .browserSidebarContainer.deck-selected:not([data-zia-ess-peek-pane="true"]) {
+  inset: 0 calc(var(--zia-ess-peek-w, 38%) + var(--zia-card-gap, 6px)) 0 0 !important;
+  border-radius: var(--zia-card-radius, 12px) !important;
+  clip-path: none !important;
+  overflow: hidden !important;
+}
+
+#tabbrowser-tabpanels[data-zia-ess-peek="true"] > .browserSidebarContainer[data-zia-ess-peek-pane="true"] {
+  display: flex !important;
+  flex-direction: column !important;
+  visibility: visible !important;
+  opacity: 1;
+  pointer-events: auto !important;
+  position: absolute !important;
+  inset: 0 0 0 calc(100% - var(--zia-ess-peek-w, 38%)) !important;
+  z-index: 6 !important;
+  border-radius: var(--zia-card-radius, 12px) !important;
+  clip-path: none !important;
+  overflow: hidden !important;
+  background: var(--zen-themed-toolbar-bg, #1f2026) !important;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 12px 34px rgba(0, 0, 0, 0.36) !important;
+}
+
+:root[zia-light] #tabbrowser-tabpanels[data-zia-ess-peek="true"] > .browserSidebarContainer[data-zia-ess-peek-pane="true"] {
+  background: #f5f6f9 !important;
+  box-shadow: 0 0 0 1px rgba(20, 24, 34, 0.1), 0 12px 30px rgba(15, 20, 32, 0.14) !important;
+}
+
+#tabbrowser-tabpanels[data-zia-ess-peek="true"] > .browserSidebarContainer[data-zia-ess-peek-pane="true"] > .browserContainer {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+#tabbrowser-tabpanels[data-zia-ess-peek="true"] > .browserSidebarContainer[data-zia-ess-peek-pane="true"] > .browserContainer > .browserStack {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+}
+
+#tabbrowser-tabpanels[data-zia-ess-peek-resizing="true"] > .browserSidebarContainer {
+  pointer-events: none !important;
+}
+
+.zia-ess-peek-bar {
+  flex: none;
+  height: 34px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: color-mix(in srgb, var(--zia-chat-surface, #282930) 88%, rgba(18, 19, 24, 0.94));
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.9);
+  font: 12px/1.3 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  user-select: none;
+}
+
+:root[zia-light] .zia-ess-peek-bar {
+  background: rgba(246, 247, 250, 0.94);
+  border-bottom-color: rgba(20, 24, 34, 0.09);
+  color: rgba(20, 22, 30, 0.9);
+}
+
+.zia-ess-peek-left,
+.zia-ess-peek-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.zia-ess-peek-left {
+  flex: 1;
+}
+
+.zia-ess-peek-icon {
+  flex: none;
+  display: inline-flex;
+  margin-left: 4px;
+}
+
+.zia-ess-peek-icon .zia-add-row-icon {
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+}
+
+.zia-ess-peek-icon .zia-add-pin-favicon {
+  width: 14px;
+  height: 14px;
+}
+
+.zia-ess-peek-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 540;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.zia-ess-peek-pill {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 560;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.62);
+  margin-right: 2px;
+}
+
+:root[zia-light] .zia-ess-peek-pill {
+  background: rgba(20, 24, 34, 0.07);
+  color: rgba(20, 22, 30, 0.58);
+}
+
+.zia-ess-peek-btn {
+  appearance: none;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.zia-ess-peek-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.11);
+  color: rgba(255, 255, 255, 0.98);
+}
+
+.zia-ess-peek-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+:root[zia-light] .zia-ess-peek-btn {
+  color: rgba(20, 22, 30, 0.64);
+}
+
+:root[zia-light] .zia-ess-peek-btn:hover:not(:disabled) {
+  background: rgba(20, 24, 34, 0.08);
+  color: rgba(20, 22, 30, 0.96);
+}
+
+.zia-ess-peek-splitter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(100% - var(--zia-ess-peek-w, 38%) - var(--zia-card-gap, 6px));
+  width: max(var(--zia-card-gap, 6px), 8px);
+  z-index: 8;
+  cursor: ew-resize;
+  display: grid;
+  place-items: center;
+}
+
+.zia-ess-peek-splitter::before {
+  content: "";
+  width: 3px;
+  height: 36px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+  opacity: 0;
+  transition: opacity 140ms ease, height 140ms ease;
+}
+
+.zia-ess-peek-splitter:hover::before,
+#tabbrowser-tabpanels[data-zia-ess-peek-resizing="true"] .zia-ess-peek-splitter::before {
+  opacity: 1;
+  height: 52px;
+}
+
+:root[zia-light] .zia-ess-peek-splitter::before {
+  background: rgba(20, 24, 34, 0.28);
 }
 
 /* ---------- Dia-style Customize view inside Add popover ---------- */

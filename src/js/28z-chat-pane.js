@@ -2877,7 +2877,7 @@
     return { ok: true, mode: "inplace" };
   }
 
-  const ZIA_ADD_PINS_MAX = 6; // + Webpage + Chat = 8 actions total (matches Dia)
+  const ZIA_ADD_PINS_MAX = 5; // + Webpage + Chat + Essentials = 8 actions total (matches Dia)
   const ZIA_ADD_SUGGESTED_SITES = [
     { name: "Gmail", subtitle: "Email", url: "https://mail.google.com/" },
     { name: "Google Meet", subtitle: "Meeting", url: "https://meet.google.com/" },
@@ -3094,7 +3094,7 @@
     return badge;
   }
 
-  function collectActiveWorkspaceEssentials() {
+  function collectActiveWorkspaceEssentials({ onlyPinnable = false } = {}) {
     const out = [];
     const seen = new Set();
     try {
@@ -3110,22 +3110,32 @@
         if ((!rawUrl || rawUrl === "about:blank") && typeof savedUrlOf === "function") {
           rawUrl = savedUrlOf(tab) || rawUrl;
         }
-        const url = normalizeAddPinUrl(rawUrl);
-        if (!url || seen.has(url.toLowerCase())) {
+        const normalizedHttp = normalizeAddPinUrl(rawUrl);
+        if (onlyPinnable && !normalizedHttp) {
           continue;
         }
-        seen.add(url.toLowerCase());
+        const url = normalizedHttp || (rawUrl && rawUrl !== "about:blank" ? rawUrl : "");
         const rawTitle = (tab.linkedBrowser?.contentTitle || tab.label || "").trim();
+        if (!url && !rawTitle) {
+          continue;
+        }
+        const dedupKey = onlyPinnable ? url.toLowerCase() : tab;
+        if (seen.has(dedupKey)) {
+          continue;
+        }
+        seen.add(dedupKey);
         const shortTitle = rawTitle.split(/\s+[|\u2013\u2014\u00b7-]\s+/)[0].trim();
-        const name = (shortTitle || defaultPinNameForUrl(url)).slice(0, 32);
+        const name = (shortTitle || defaultPinNameForUrl(url) || "Essential").slice(0, 32);
         const rawIcon =
           tab.getAttribute?.("image") ||
           tab.querySelector?.(".tab-icon-image")?.getAttribute?.("src") ||
           "";
         out.push({
+          tab,
           name,
           subtitle: formatTabHost(url) || "Essential",
           url,
+          canPin: !!normalizedHttp,
           icon: rawIcon,
         });
       }
@@ -3243,12 +3253,344 @@
     return tab;
   }
 
+  /* ---------- Live Essential Tab Side-by-Side Peek (no duplicate tab) ---------- */
+  let activeEssentialPeek = null; // { tab, container, browser, bar, splitter, ratio, animRaf, titleEl, iconWrap, backBtn, fwdBtn, stopResize }
+  let ziaEssentialPeekRatio = 0.38;
+
+  function applyEssentialPeekWidth(ratio) {
+    const tp = gBrowser?.tabpanels;
+    if (!tp) return;
+    const clamped = Math.max(0.22, Math.min(0.66, Number(ratio) || 0.38));
+    ziaEssentialPeekRatio = clamped;
+    tp.style.setProperty("--zia-ess-peek-w", `${(clamped * 100).toFixed(2)}%`);
+    if (activeEssentialPeek) {
+      activeEssentialPeek.ratio = clamped;
+    }
+  }
+
+  function syncEssentialPeekHeader() {
+    const cur = activeEssentialPeek;
+    if (!cur || !cur.tab?.isConnected || cur.tab.closing) {
+      closeEssentialPeek();
+      return;
+    }
+    const { tab, browser, titleEl, iconWrap, backBtn, fwdBtn } = cur;
+    const url = browser?.currentURI?.spec || "";
+    const title = (browser?.contentTitle || tab.label || formatTabHost(url) || "Essential").trim();
+    if (titleEl) {
+      titleEl.textContent = title;
+      titleEl.title = `${title}${url ? `\n${url}` : ""}`;
+    }
+    if (iconWrap) {
+      const nextIcon = tab.getAttribute("image") || "";
+      if (iconWrap.dataset.iconSrc !== nextIcon) {
+        iconWrap.dataset.iconSrc = nextIcon;
+        iconWrap.replaceChildren(makePinBadgeEl(url, title, "row", nextIcon));
+      }
+    }
+    if (backBtn) backBtn.disabled = !browser?.canGoBack;
+    if (fwdBtn) fwdBtn.disabled = !browser?.canGoForward;
+  }
+
+  function closeEssentialPeek(animate = false) {
+    const cur = activeEssentialPeek;
+    if (!cur) {
+      return;
+    }
+    if (cur.animRaf) {
+      cancelAnimationFrame(cur.animRaf);
+      cur.animRaf = 0;
+    }
+    try {
+      cur.stopResize?.();
+    } catch {}
+    activeEssentialPeek = null;
+
+    const tp = gBrowser?.tabpanels;
+    try {
+      cur.bar?.remove();
+      cur.splitter?.remove();
+      cur.container?.removeAttribute("data-zia-ess-peek-pane");
+      cur.container?.style?.removeProperty("opacity");
+      if (tp) {
+        tp.removeAttribute("data-zia-ess-peek");
+        tp.removeAttribute("data-zia-ess-peek-resizing");
+        tp.style.removeProperty("--zia-ess-peek-w");
+      }
+      if (cur.browser) {
+        try {
+          cur.browser.zenModeActive = false;
+        } catch {}
+      }
+      if (cur.tab !== gBrowser?.selectedTab) {
+        cur.container?.classList?.remove("deck-selected");
+        if (cur.browser) {
+          try {
+            cur.browser.docShellIsActive = false;
+          } catch {}
+        }
+      }
+    } catch {}
+    if (ziaAddPopover && !ziaAddPopover.hidden) {
+      renderZiaAddGrid();
+      if (ziaAddPopover.getAttribute("data-view") === "essentials") {
+        renderZiaAddEssentialsView();
+      }
+    }
+  }
+
+  function wakePendingEssentialTab(essTab) {
+    if (!essTab || !essTab.hasAttribute("pending")) {
+      return;
+    }
+    try {
+      if (typeof gBrowser.insertBrowser === "function") {
+        gBrowser.insertBrowser(essTab);
+      } else if (typeof gBrowser._insertBrowser === "function") {
+        gBrowser._insertBrowser(essTab);
+      }
+      if (essTab.hasAttribute("pending")) {
+        gBrowser.tabContainer.dispatchEvent(
+          new CustomEvent("TabSplitViewActivate", {
+            detail: { tabs: [essTab] },
+          })
+        );
+      }
+      if (essTab.hasAttribute("pending") && typeof window.SessionStore?.restoreTabContent === "function") {
+        window.SessionStore.restoreTabContent(essTab);
+      }
+    } catch (err) {
+      noteError("essential peek: wake pending tab", err);
+    }
+  }
+
+  function openEssentialPeek(essTab) {
+    if (!essTab || essTab.closing || !essTab.isConnected) {
+      return false;
+    }
+    if (essTab === gBrowser?.selectedTab) {
+      closeEssentialPeek();
+      return false;
+    }
+    if (activeEssentialPeek?.tab === essTab) {
+      closeEssentialPeek();
+      return true;
+    }
+    const wasOpen = !!activeEssentialPeek;
+    if (wasOpen) {
+      closeEssentialPeek();
+    }
+
+    wakePendingEssentialTab(essTab);
+    const browser = essTab.linkedBrowser;
+    const container = browser?.closest?.(".browserSidebarContainer") || gBrowser?.getPanel?.(browser);
+    const tp = gBrowser?.tabpanels;
+    if (!browser || !container || !tp) {
+      return false;
+    }
+
+    // Activate live rendering on the existing Essential tab without selecting or duplicating it
+    try {
+      browser.zenModeActive = true;
+      browser.docShellIsActive = true;
+      if ("renderLayers" in browser) {
+        browser.renderLayers = true;
+      }
+    } catch {}
+
+    // Compact Dia-style header bar for the peeked Essential pane
+    const bar = document.createElementNS(XHTML_NS, "div");
+    bar.className = "zia-ess-peek-bar";
+
+    const left = document.createElementNS(XHTML_NS, "div");
+    left.className = "zia-ess-peek-left";
+
+    const backBtn = document.createElementNS(XHTML_NS, "button");
+    backBtn.type = "button";
+    backBtn.className = "zia-ess-peek-btn";
+    backBtn.title = "Back";
+    backBtn.setAttribute("aria-label", "Back");
+    backBtn.append(makeSmallSvg(["m15 18-6-6 6-6"], 13, 2));
+    backBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      try { browser.goBack(); } catch {}
+    });
+
+    const fwdBtn = document.createElementNS(XHTML_NS, "button");
+    fwdBtn.type = "button";
+    fwdBtn.className = "zia-ess-peek-btn";
+    fwdBtn.title = "Forward";
+    fwdBtn.setAttribute("aria-label", "Forward");
+    fwdBtn.append(makeSmallSvg(["m9 18 6-6-6-6"], 13, 2));
+    fwdBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      try { browser.goForward(); } catch {}
+    });
+
+    const reloadBtn = document.createElementNS(XHTML_NS, "button");
+    reloadBtn.type = "button";
+    reloadBtn.className = "zia-ess-peek-btn";
+    reloadBtn.title = "Reload";
+    reloadBtn.setAttribute("aria-label", "Reload");
+    reloadBtn.append(makeSmallSvg(["M21 12a9 9 0 1 1-2.64-6.36", "M21 3v6h-6"], 12.5, 1.9));
+    reloadBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      try { browser.reload(); } catch {}
+    });
+
+    const iconWrap = document.createElementNS(XHTML_NS, "span");
+    iconWrap.className = "zia-ess-peek-icon";
+
+    const titleEl = document.createElementNS(XHTML_NS, "span");
+    titleEl.className = "zia-ess-peek-title";
+
+    left.append(backBtn, fwdBtn, reloadBtn, iconWrap, titleEl);
+
+    const right = document.createElementNS(XHTML_NS, "div");
+    right.className = "zia-ess-peek-right";
+
+    const badge = document.createElementNS(XHTML_NS, "span");
+    badge.className = "zia-ess-peek-pill";
+    badge.textContent = "Essential";
+
+    const openFullBtn = document.createElementNS(XHTML_NS, "button");
+    openFullBtn.type = "button";
+    openFullBtn.className = "zia-ess-peek-btn";
+    openFullBtn.title = "Switch to full Essential tab";
+    openFullBtn.setAttribute("aria-label", "Switch to full Essential tab");
+    openFullBtn.append(makeSmallSvg(["M7 17 17 7", "M8 7h9v9"], 13, 2));
+    openFullBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      closeEssentialPeek();
+      if (essTab.isConnected && !essTab.closing) {
+        gBrowser.selectedTab = essTab;
+      }
+    });
+
+    const closeBtn = document.createElementNS(XHTML_NS, "button");
+    closeBtn.type = "button";
+    closeBtn.className = "zia-ess-peek-btn";
+    closeBtn.title = "Close Essential peek";
+    closeBtn.setAttribute("aria-label", "Close Essential peek");
+    closeBtn.append(makeSmallSvg(["M18 6 6 18", "m6 6 12 12"], 13, 2));
+    closeBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      closeEssentialPeek();
+    });
+
+    right.append(badge, openFullBtn, closeBtn);
+    bar.append(left, right);
+
+    // Drag-resize handle between the main page and the Essential peek pane
+    const splitter = document.createElementNS(XHTML_NS, "div");
+    splitter.className = "zia-ess-peek-splitter";
+    splitter.title = "Drag to resize";
+
+    let stopResize = null;
+    splitter.addEventListener("mousedown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      tp.setAttribute("data-zia-ess-peek-resizing", "true");
+      const tpRect = tp.getBoundingClientRect();
+      let rafId = 0;
+      let latestX = event.clientX;
+      const applyX = () => {
+        rafId = 0;
+        if (!tpRect.width) return;
+        const nextRatio = (tpRect.right - latestX) / tpRect.width;
+        applyEssentialPeekWidth(nextRatio);
+      };
+      const onMove = (ev) => {
+        latestX = ev.clientX;
+        if (!rafId) rafId = requestAnimationFrame(applyX);
+      };
+      const finish = () => {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        document.removeEventListener("mousemove", onMove, true);
+        document.removeEventListener("mouseup", finish, true);
+        window.removeEventListener("blur", finish);
+        window.setCursor("auto");
+        tp.removeAttribute("data-zia-ess-peek-resizing");
+        stopResize = null;
+      };
+      stopResize = finish;
+      window.setCursor("ew-resize");
+      document.addEventListener("mousemove", onMove, true);
+      document.addEventListener("mouseup", finish, true);
+      window.addEventListener("blur", finish, { once: true });
+    });
+
+    container.prepend(bar);
+    container.setAttribute("data-zia-ess-peek-pane", "true");
+    container.classList.add("deck-selected");
+    tp.append(splitter);
+    tp.setAttribute("data-zia-ess-peek", "true");
+
+    const targetRatio = Math.max(0.22, Math.min(0.66, ziaEssentialPeekRatio || 0.38));
+    const state = {
+      tab: essTab,
+      container,
+      browser,
+      bar,
+      splitter,
+      ratio: targetRatio,
+      animRaf: 0,
+      titleEl,
+      iconWrap,
+      backBtn,
+      fwdBtn,
+      get stopResize() {
+        return stopResize;
+      },
+    };
+    activeEssentialPeek = state;
+    syncEssentialPeekHeader();
+
+    const reduced = !!window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (reduced || wasOpen) {
+      applyEssentialPeekWidth(targetRatio);
+    } else {
+      const startRatio = 0.02;
+      tp.style.setProperty("--zia-ess-peek-w", `${(startRatio * 100).toFixed(2)}%`);
+      container.style.opacity = "0";
+      const t0 = performance.now();
+      const DURATION_MS = 260;
+      const easeOut = (t) => 1 - Math.pow(1 - t, 4);
+      const tick = (now) => {
+        if (activeEssentialPeek !== state || !container.isConnected) {
+          container.style.removeProperty("opacity");
+          return;
+        }
+        const raw = Math.min(1, (now - t0) / DURATION_MS);
+        const curRatio = startRatio + (targetRatio - startRatio) * easeOut(raw);
+        tp.style.setProperty("--zia-ess-peek-w", `${(curRatio * 100).toFixed(2)}%`);
+        container.style.opacity = String(Math.min(1, raw / 0.45).toFixed(3));
+        if (raw < 1) {
+          state.animRaf = requestAnimationFrame(tick);
+        } else {
+          state.animRaf = 0;
+          container.style.removeProperty("opacity");
+          applyEssentialPeekWidth(targetRatio);
+        }
+      };
+      state.animRaf = requestAnimationFrame(tick);
+    }
+    return true;
+  }
+
   let ziaAddPopover = null;
   let ziaAddPopoverInput = null;
   let ziaAddPopoverAnchor = null;
   let ziaAddMainView = null;
+  let ziaAddEssentialsView = null;
   let ziaAddCustomizeView = null;
   let ziaAddGridEl = null;
+  let ziaAddEssentialsListEl = null;
+  let ziaAddEssentialsClosePeekBtn = null;
   let ziaAddCustomActiveList = null;
   let ziaAddCustomEssentialsDivider = null;
   let ziaAddCustomEssentialsList = null;
@@ -3256,15 +3598,18 @@
   let ziaAddCustomCountEl = null;
 
   function setZiaAddPopoverView(viewName) {
-    if (!ziaAddPopover || !ziaAddMainView || !ziaAddCustomizeView) {
+    if (!ziaAddPopover || !ziaAddMainView || !ziaAddCustomizeView || !ziaAddEssentialsView) {
       return;
     }
-    const isCustom = viewName === "customize";
-    ziaAddPopover.setAttribute("data-view", isCustom ? "customize" : "main");
-    ziaAddMainView.hidden = isCustom;
-    ziaAddCustomizeView.hidden = !isCustom;
-    if (isCustom) {
+    const mode = viewName === "customize" ? "customize" : viewName === "essentials" ? "essentials" : "main";
+    ziaAddPopover.setAttribute("data-view", mode);
+    ziaAddMainView.hidden = mode !== "main";
+    ziaAddEssentialsView.hidden = mode !== "essentials";
+    ziaAddCustomizeView.hidden = mode !== "customize";
+    if (mode === "customize") {
       renderZiaAddCustomizeView();
+    } else if (mode === "essentials") {
+      renderZiaAddEssentialsView();
     } else {
       renderZiaAddGrid();
       requestAnimationFrame(() => ziaAddPopoverInput?.focus());
@@ -3277,9 +3622,10 @@
     }
     ziaAddPopover.hidden = true;
     ziaAddPopover.removeAttribute("open");
-    if (ziaAddMainView && ziaAddCustomizeView) {
+    if (ziaAddMainView && ziaAddCustomizeView && ziaAddEssentialsView) {
       ziaAddPopover.setAttribute("data-view", "main");
       ziaAddMainView.hidden = false;
+      ziaAddEssentialsView.hidden = true;
       ziaAddCustomizeView.hidden = true;
     }
     if (ziaAddPopoverAnchor) {
@@ -3373,6 +3719,93 @@
     return svg;
   }
 
+  function makeEssentialsStickerEl() {
+    const card = document.createElementNS(XHTML_NS, "div");
+    card.className = "zia-ess-sticker-card";
+    if (activeEssentialPeek) {
+      card.classList.add("is-peeking");
+    }
+    const essentials = collectActiveWorkspaceEssentials().slice(0, 4);
+    if (essentials.length) {
+      for (const ess of essentials) {
+        const cell = document.createElementNS(XHTML_NS, "span");
+        cell.className = "zia-ess-sticker-cell";
+        cell.append(makePinBadgeEl(ess.url, ess.name, "row", ess.icon));
+        card.append(cell);
+      }
+      for (let i = essentials.length; i < 4; i++) {
+        const blank = document.createElementNS(XHTML_NS, "span");
+        blank.className = "zia-ess-sticker-cell is-placeholder";
+        card.append(blank);
+      }
+    } else {
+      for (let i = 0; i < 4; i++) {
+        const blank = document.createElementNS(XHTML_NS, "span");
+        blank.className = "zia-ess-sticker-cell is-placeholder";
+        card.append(blank);
+      }
+    }
+    return card;
+  }
+
+  function renderZiaAddEssentialsView() {
+    if (!ziaAddEssentialsListEl) {
+      return;
+    }
+    if (ziaAddEssentialsClosePeekBtn) {
+      ziaAddEssentialsClosePeekBtn.hidden = !activeEssentialPeek;
+    }
+    ziaAddEssentialsListEl.replaceChildren();
+    const essentials = collectActiveWorkspaceEssentials();
+    if (!essentials.length) {
+      const empty = document.createElementNS(XHTML_NS, "div");
+      empty.className = "zia-add-ess-empty";
+      empty.textContent = "No essentials in this workspace yet. Right-click any tab and choose Add to Essentials.";
+      ziaAddEssentialsListEl.append(empty);
+      return;
+    }
+    for (const ess of essentials) {
+      const isPeeking = activeEssentialPeek?.tab === ess.tab;
+      const isCurrent = gBrowser?.selectedTab === ess.tab;
+      const row = document.createElementNS(XHTML_NS, "button");
+      row.type = "button";
+      row.className = "zia-add-ess-row";
+      if (isPeeking) row.classList.add("is-peeking");
+      if (isCurrent) {
+        row.classList.add("is-current");
+        row.disabled = true;
+      }
+      const iconBox = makePinBadgeEl(ess.url, ess.name, "row", ess.icon);
+      const textWrap = document.createElementNS(XHTML_NS, "span");
+      textWrap.className = "zia-add-row-text";
+      const title = document.createElementNS(XHTML_NS, "span");
+      title.className = "zia-add-row-title";
+      title.textContent = ess.name;
+      const sub = document.createElementNS(XHTML_NS, "span");
+      sub.className = "zia-add-row-sub";
+      sub.textContent = ` · ${ess.subtitle}`;
+      textWrap.append(title, sub);
+
+      const status = document.createElementNS(XHTML_NS, "span");
+      status.className = "zia-add-ess-status";
+      if (isPeeking) {
+        status.textContent = "Peeking · ×";
+      } else if (isCurrent) {
+        status.textContent = "Active";
+      } else {
+        status.textContent = "Peek";
+      }
+
+      row.append(iconBox, textWrap, status);
+      row.addEventListener("click", (event) => {
+        event.stopPropagation();
+        closeZiaAddPopover();
+        openEssentialPeek(ess.tab);
+      });
+      ziaAddEssentialsListEl.append(row);
+    }
+  }
+
   function renderZiaAddGrid() {
     if (!ziaAddGridEl) {
       return;
@@ -3385,7 +3818,7 @@
     webTile.id = "zia-add-webpage-tile";
     webTile.type = "button";
     webTile.className = "zia-add-tile";
-    webTile.title = "Open a webpage in split view";
+    webTile.title = "Open a new webpage in split view";
     const webArt = document.createElementNS(XHTML_NS, "div");
     webArt.className = "zia-add-tile-art";
     webArt.append(makeWebpageStickerSvg());
@@ -3424,7 +3857,26 @@
     });
     ziaAddGridEl.append(chatTile);
 
-    // 3. Pinned custom website tiles
+    // 3. Dedicated Essentials Peek tile (peeks existing Essential tabs side-by-side)
+    const essTile = document.createElementNS(XHTML_NS, "button");
+    essTile.id = "zia-add-essentials-tile";
+    essTile.type = "button";
+    essTile.className = activeEssentialPeek ? "zia-add-tile is-active" : "zia-add-tile";
+    essTile.title = "Peek an existing Essential tab side-by-side";
+    const essArt = document.createElementNS(XHTML_NS, "div");
+    essArt.className = "zia-add-tile-art";
+    essArt.append(makeEssentialsStickerEl());
+    const essLabel = document.createElementNS(XHTML_NS, "span");
+    essLabel.className = "zia-add-tile-label";
+    essLabel.textContent = "Essentials";
+    essTile.append(essArt, essLabel);
+    essTile.addEventListener("click", (event) => {
+      event.stopPropagation();
+      setZiaAddPopoverView("essentials");
+    });
+    ziaAddGridEl.append(essTile);
+
+    // 4. Pinned custom website tiles
     for (const pin of pins) {
       const tile = document.createElementNS(XHTML_NS, "button");
       tile.type = "button";
@@ -3447,14 +3899,14 @@
       ziaAddGridEl.append(tile);
     }
 
-    // 4. "+" tile to pin custom websites (matches Dia's + tile)
+    // 5. "+" tile to pin custom websites
     if (pins.length < ZIA_ADD_PINS_MAX) {
       const plusTile = document.createElementNS(XHTML_NS, "button");
       plusTile.id = "zia-add-plus-tile";
       plusTile.type = "button";
       plusTile.className = "zia-add-tile zia-add-tile-plus";
-      plusTile.setAttribute("aria-label", "Pin a custom website");
-      plusTile.title = "Pin a custom website";
+      plusTile.setAttribute("aria-label", "Customize pinned actions");
+      plusTile.title = "Customize pinned actions";
       plusTile.append(makeSmallSvg(["M12 5v14", "M5 12h14"], 22, 1.9));
       plusTile.addEventListener("click", (event) => {
         event.stopPropagation();
@@ -3495,7 +3947,7 @@
       return;
     }
     const pins = Array.isArray(ziaAddPinsCache) ? ziaAddPinsCache : [];
-    const totalActions = 2 + pins.length;
+    const totalActions = 3 + pins.length;
     const atLimit = pins.length >= ZIA_ADD_PINS_MAX;
 
     if (ziaAddCustomCountEl) {
@@ -3514,6 +3966,8 @@
       iconBox.className = "zia-add-row-icon is-builtin";
       if (kind === "webpage") {
         iconBox.append(makeSmallSvg(["M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z", "M2 12h20", "M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"], 14, 1.8));
+      } else if (kind === "essentials") {
+        iconBox.append(makeSmallSvg(["M4 4h6v6H4z", "M14 4h6v6h-6z", "M4 14h6v6H4z", "M14 14h6v6h-6z"], 13.5, 1.8));
       } else {
         iconBox.append(makeSmallSvg(["M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"], 14, 1.8));
       }
@@ -3523,7 +3977,11 @@
       row.append(grip, iconBox, text);
       return row;
     };
-    ziaAddCustomActiveList.append(makeBuiltinRow("Webpage", "webpage"), makeBuiltinRow("Chat", "chat"));
+    ziaAddCustomActiveList.append(
+      makeBuiltinRow("Webpage", "webpage"),
+      makeBuiltinRow("Chat", "chat"),
+      makeBuiltinRow("Essentials", "essentials")
+    );
 
     for (const pin of pins) {
       const row = document.createElementNS(XHTML_NS, "div");
@@ -3562,7 +4020,7 @@
     const essHosts = new Set();
     if (ziaAddCustomEssentialsList && ziaAddCustomEssentialsDivider) {
       ziaAddCustomEssentialsList.replaceChildren();
-      const essentials = collectActiveWorkspaceEssentials().filter(
+      const essentials = collectActiveWorkspaceEssentials({ onlyPinnable: true }).filter(
         (ess) => !pinnedUrls.has(ess.url.toLowerCase())
       );
       ziaAddCustomEssentialsDivider.hidden = essentials.length === 0;
@@ -3720,6 +4178,54 @@
 
     mainView.append(inputWrap, gridBar, grid);
 
+    // ---------- Essentials Peek picker view ----------
+    const essentialsView = document.createElementNS(XHTML_NS, "div");
+    essentialsView.className = "zia-add-view-essentials";
+    essentialsView.hidden = true;
+
+    const essHead = document.createElementNS(XHTML_NS, "div");
+    essHead.className = "zia-add-custom-head";
+    const essHeadLeft = document.createElementNS(XHTML_NS, "div");
+    essHeadLeft.className = "zia-add-ess-head-left";
+    const essBackBtn = document.createElementNS(XHTML_NS, "button");
+    essBackBtn.id = "zia-add-ess-back";
+    essBackBtn.type = "button";
+    essBackBtn.className = "zia-add-ess-back-btn";
+    essBackBtn.title = "Back";
+    essBackBtn.setAttribute("aria-label", "Back");
+    essBackBtn.append(makeSmallSvg(["m15 18-6-6 6-6"], 15, 2));
+    essBackBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      setZiaAddPopoverView("main");
+    });
+    const essTitle = document.createElementNS(XHTML_NS, "span");
+    essTitle.className = "zia-add-custom-title";
+    essTitle.textContent = "Essentials";
+    essHeadLeft.append(essBackBtn, essTitle);
+
+    const essClosePeekBtn = document.createElementNS(XHTML_NS, "button");
+    essClosePeekBtn.id = "zia-add-ess-close-peek";
+    essClosePeekBtn.type = "button";
+    essClosePeekBtn.className = "zia-add-custom-done";
+    essClosePeekBtn.textContent = "Close peek";
+    essClosePeekBtn.hidden = true;
+    essClosePeekBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      closeEssentialPeek();
+      closeZiaAddPopover();
+    });
+    essHead.append(essHeadLeft, essClosePeekBtn);
+
+    const essSub = document.createElementNS(XHTML_NS, "div");
+    essSub.className = "zia-add-custom-sub";
+    essSub.textContent = "Peek an existing Essential tab beside your current page";
+
+    const essList = document.createElementNS(XHTML_NS, "div");
+    essList.id = "zia-add-essentials-list";
+    essList.className = "zia-add-custom-scroll";
+
+    essentialsView.append(essHead, essSub, essList);
+
     // ---------- Customize view (matches Dia Image 3) ----------
     const customView = document.createElementNS(XHTML_NS, "div");
     customView.className = "zia-add-view-customize";
@@ -3789,15 +4295,18 @@
     customScroll.append(activeList, essDivider, essentialsList, divider, suggestedList);
     customView.append(customHead, customCount, customScroll);
 
-    pop.append(arrow, mainView, customView);
+    pop.append(arrow, mainView, essentialsView, customView);
     pop.addEventListener("mousedown", (event) => event.stopPropagation());
 
     document.documentElement.append(pop);
     ziaAddPopover = pop;
     ziaAddPopoverInput = input;
     ziaAddMainView = mainView;
+    ziaAddEssentialsView = essentialsView;
     ziaAddCustomizeView = customView;
     ziaAddGridEl = grid;
+    ziaAddEssentialsListEl = essList;
+    ziaAddEssentialsClosePeekBtn = essClosePeekBtn;
     ziaAddCustomActiveList = activeList;
     ziaAddCustomEssentialsDivider = essDivider;
     ziaAddCustomEssentialsList = essentialsList;
@@ -4095,6 +4604,31 @@
         }
       }
       const tab = gBrowser.selectedTab;
+      if (activeEssentialPeek) {
+        if (
+          !activeEssentialPeek.tab?.isConnected ||
+          activeEssentialPeek.tab.closing ||
+          !activeEssentialPeek.tab.hasAttribute("zen-essential") ||
+          tab === activeEssentialPeek.tab
+        ) {
+          closeEssentialPeek();
+        } else {
+          const keepPeekAlive = () => {
+            if (!activeEssentialPeek || activeEssentialPeek.tab === gBrowser?.selectedTab) return;
+            activeEssentialPeek.container?.classList?.add("deck-selected");
+            try {
+              activeEssentialPeek.browser.zenModeActive = true;
+              activeEssentialPeek.browser.docShellIsActive = true;
+              if ("renderLayers" in activeEssentialPeek.browser) {
+                activeEssentialPeek.browser.renderLayers = true;
+              }
+            } catch {}
+          };
+          keepPeekAlive();
+          requestAnimationFrame(keepPeekAlive);
+          syncEssentialPeekHeader();
+        }
+      }
       const doc = tab?.linkedBrowser?.contentDocument;
       if (doc && isZiaChat(doc.documentURI)) {
         attachZiaChatDoc(doc);
@@ -4155,6 +4689,12 @@
     scheduleChatPreload(500);
 
     const onWsUpdate = () => {
+      if (activeEssentialPeek) {
+        const curEss = collectActiveWorkspaceEssentials();
+        if (!curEss.some((e) => e.tab === activeEssentialPeek.tab)) {
+          closeEssentialPeek();
+        }
+      }
       setTimeout(() => {
         installZiaAddButton();
         broadcastToZiaChats();
@@ -4176,6 +4716,7 @@
     window.addEventListener(
       "unload",
       () => {
+        closeEssentialPeek();
         for (const [id, entry] of [...ZIA_NEWTAB_CHAT_HANDOFFS]) {
           ZIA_NEWTAB_CHAT_HANDOFFS.delete(id);
           disposeNewTabHandoffEntry(entry, true);

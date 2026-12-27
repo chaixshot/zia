@@ -4,6 +4,14 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.208] — 2026-12-27
+
+### Added
+- **Dedicated `Essentials` Peek tile & live side-by-side Essential drawer in the `Add` popover (`src/js/28z-chat-pane.js`, `src/css/28z-chat-pane.css`):**
+  - Added an **`Essentials`** tile (with a live 2×2 favicon preview sticker) beside `Webpage` and `Chat` in `#zia-add-popover` that opens a picker of all Essential tabs in the active workspace (both loaded and sleeping).
+  - Clicking an Essential tab wakes it if sleeping and opens that **already-existing** Essential tab side-by-side in a smooth, drag-resizable right-hand peek pane (62% / 38% default, 22%–66% drag range) with zero tab duplication, preserving live session/scroll/media state.
+  - Added a compact top peek bar with Back, Forward, Reload, live favicon + title, `Essential` badge, `↗` (switch to full Essential tab), and `×` (close peek), plus automatic teardown when closing, switching to the Essential tab, un-essentialing it, or switching workspaces.
+
 ## [2.122.207] — 2026-12-27
 
 ### Improved
