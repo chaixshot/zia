@@ -102,12 +102,13 @@
 :root[zen-sidebar-expanded="true"] .pinned-tabs-container-separator::before {
   content: "Recents";
   flex: none;
-  font-size: var(--zen-font-size-10, 11px);
-  font-weight: var(--zen-font-weight-medium, 500);
+  font-size: 12px;
+  font-weight: 540;
   line-height: 1;
+  letter-spacing: -0.005em;
   color: inherit;
-  opacity: var(--zen-opacity-50, 0.5);
-  padding-inline: var(--zen-space-4, 4px) var(--zen-space-4, 4px);
+  opacity: 0.58;
+  padding-inline: 10px var(--zen-space-4, 4px);
   white-space: nowrap;
   user-select: none;
   pointer-events: none;

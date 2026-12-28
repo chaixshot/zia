@@ -4,6 +4,12 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.227] — 2026-12-28
+
+### Changed
+- **Increased `Recents` divider label size to match Dia (`src/css/08-sidebar-details.css`):**
+  - Bumped `.pinned-tabs-container-separator::before` from `10px` to `12px` (`font-weight: 540`, `opacity: 0.58`, `padding-inline-start: 10px`) so `Recents` aligns flush with the `+ New Tab` and tab icon column just like Dia's sidebar.
+
 ## [2.122.226] — 2026-12-28
 
 ### Added
