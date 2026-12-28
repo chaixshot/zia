@@ -4594,6 +4594,7 @@
 
   function makeSplitAddIconSvg() {
     const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("class", "zia-add-split-icon");
     svg.setAttribute("viewBox", "0 0 18 14");
     svg.setAttribute("width", "14");
     svg.setAttribute("height", "11");
@@ -4618,25 +4619,21 @@
     return svg;
   }
 
-  let ziaAddUrlbarResizeObserver = null;
-
-  function syncZiaAddCompactState() {
-    const btn = document.getElementById("zia-add-pane-btn");
-    if (!btn) {
-      return;
-    }
-    if (root.getAttribute("zen-single-toolbar") !== "true") {
-      btn.removeAttribute("data-compact");
-      return;
-    }
-    const urlbarContainer = document.getElementById("urlbar-container");
-    const urlbar = document.getElementById("urlbar");
-    const w = urlbarContainer?.getBoundingClientRect?.().width || urlbar?.getBoundingClientRect?.().width || 0;
-    if (w > 0 && w < 185) {
-      btn.setAttribute("data-compact", "icon");
-    } else {
-      btn.removeAttribute("data-compact");
-    }
+  function makePlusAddIconSvg() {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("class", "zia-add-plus-icon");
+    svg.setAttribute("viewBox", "0 0 12 12");
+    svg.setAttribute("width", "12");
+    svg.setAttribute("height", "12");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", "M6 2.5V9.5M2.5 6H9.5");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "1.7");
+    path.setAttribute("stroke-linecap", "round");
+    svg.append(path);
+    return svg;
   }
 
   function installZiaAddButton() {
@@ -4658,7 +4655,7 @@
       const label = document.createElementNS(XHTML_NS, "span");
       label.className = "zia-add-pane-label";
       label.textContent = "Add";
-      btn.append(makeSplitAddIconSvg(), label);
+      btn.append(makeSplitAddIconSvg(), makePlusAddIconSvg(), label);
 
       btn.addEventListener("pointerdown", (event) => {
         event.preventDefault();
@@ -4684,19 +4681,10 @@
         if (btn.parentNode !== urlbarInputContainer || btn.nextElementSibling) {
           urlbarInputContainer.append(btn);
         }
-        const urlbar = document.getElementById("urlbar");
-        const urlbarContainer = document.getElementById("urlbar-container");
-        if ((urlbar || urlbarContainer) && typeof ResizeObserver === "function" && !ziaAddUrlbarResizeObserver) {
-          ziaAddUrlbarResizeObserver = new ResizeObserver(syncZiaAddCompactState);
-          if (urlbar) ziaAddUrlbarResizeObserver.observe(urlbar);
-          if (urlbarContainer) ziaAddUrlbarResizeObserver.observe(urlbarContainer);
-        }
-        syncZiaAddCompactState();
         return btn;
       }
     }
 
-    btn.removeAttribute("data-compact");
     // Multi-toolbar: place right next to pinned extensions / unified extensions button, before PanelUI & window controls
     const unifiedExt = document.getElementById("unified-extensions-button");
     const panelUi = document.getElementById("PanelUI-button");
@@ -5038,8 +5026,6 @@
         window.removeEventListener("ZenWorkspacesUIUpdate", onWsUpdate);
         window.removeEventListener("aftercustomization", installZiaAddButton);
         singleToolbarObserver.disconnect();
-        ziaAddUrlbarResizeObserver?.disconnect();
-        ziaAddUrlbarResizeObserver = null;
         ziaAddPopover?.remove();
         ZIA_CHAT_DOCS.clear();
       },

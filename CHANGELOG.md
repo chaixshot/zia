@@ -4,6 +4,13 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.223] — 2026-12-28
+
+### Changed
+- **Compact circular `+` button inside the single-toolbar URL bar (`src/js/28z-chat-pane.js`, `src/css/28z-chat-pane.css`):**
+  - Replaced the single-toolbar `[◫ Add]` pill inside `#urlbar-input-container` with a compact `20×20` circular `+` icon button to maximize room for the URL text in the sidebar while keeping the Add popover one click away.
+  - Multi-toolbar mode keeps its full `[◫ Add]` pill in `#nav-bar` unchanged.
+
 ## [2.122.222] — 2026-12-28
 
 ### Fixed

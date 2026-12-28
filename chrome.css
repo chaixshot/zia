@@ -13344,11 +13344,15 @@ zen-workspace-creation {
     display: block;
     opacity: 0.94;
   }
+
+  & #zia-add-pane-btn .zia-add-plus-icon {
+    display: none;
+  }
 }
 
-/* Single-toolbar mode: compact [◫ Add] pill tucked inside the trailing right
-   edge of the sidebar URL bar (auto-shrinks to icon-only on narrow sidebars, and
-   hides while typing in the expanded URL bar or when the sidebar is collapsed). */
+/* Single-toolbar mode: compact '+' icon button tucked inside the trailing right
+   edge of the sidebar URL bar (hides while typing in the expanded URL bar or
+   when the sidebar is collapsed). */
 :root[zen-single-toolbar="true"]:not([zen-little-window="true"]):not([inDOMFullscreen="true"]):not([popup-window]) {
   & #nav-bar,
   & #nav-bar-customization-target {
@@ -13382,25 +13386,23 @@ zen-workspace-creation {
   & #zia-add-pane-btn {
     position: relative;
     z-index: 2;
-    height: 22px;
-    padding: 0 7px 0 6px;
-    margin-inline: 4px 2px;
-    gap: 4px;
-    font-size: 11px;
+    width: 20px;
+    height: 20px;
+    min-width: 20px;
+    padding: 0;
+    margin-inline: 3px 3px;
+    gap: 0;
+    border-radius: 999px;
 
-    & svg {
-      width: 12px;
-      height: 10px;
+    & .zia-add-split-icon,
+    & .zia-add-pane-label {
+      display: none;
     }
 
-    &[data-compact="icon"] {
-      width: 24px;
-      padding: 0;
-      gap: 0;
-
-      & .zia-add-pane-label {
-        display: none;
-      }
+    & .zia-add-plus-icon {
+      display: block;
+      width: 12px;
+      height: 12px;
     }
   }
 
