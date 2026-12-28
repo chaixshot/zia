@@ -13655,6 +13655,12 @@
       bar.style.setProperty("--zia-pane-bg", "transparent");
       container.style.setProperty("--zia-pane-bg", "transparent");
       bar.toggleAttribute("light", root.hasAttribute("zia-light"));
+      if (container.hasAttribute("zia-pane-bookmarks-host")) {
+        syncSplitBookmarksTheme(container);
+      }
+      if (container.hasAttribute("zia-pane-has-bookmarks")) {
+        syncMirrorTheme(container);
+      }
       return;
     }
     let reading = null;
@@ -13670,8 +13676,11 @@
     bar.style.setProperty("--zia-pane-bg", bg);
     container.style.setProperty("--zia-pane-bg", bg);
     bar.toggleAttribute("light", wantsDarkInk(reading.rgb));
-    if (container.hasAttribute("zia-pane-has-bookmarks")) {
+    if (container.hasAttribute("zia-pane-bookmarks-host")) {
       syncSplitBookmarksTheme(container);
+    }
+    if (container.hasAttribute("zia-pane-has-bookmarks")) {
+      syncMirrorTheme(container);
     }
   }
 
@@ -13800,7 +13809,9 @@
   // there, and they're drawn over it.
   let lastBookmarksHost = null;
   let bookmarksResizeObserver = null;
-  let observedBookmarksHost = null;
+  const observedBookmarksContainers = new Set();
+  let lastBookmarksSnapshotSig = "";
+  let bookmarksItemsFrame = 0;
 
   function isChatPaneContainer(container) {
     if (!container) {
@@ -13821,11 +13832,336 @@
     }
   }
 
+  function makeBmSvg(kind) {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.4");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    if (kind === "folder") {
+      const path = document.createElementNS(SVG_NS, "path");
+      path.setAttribute("d", "M2.2 4.3A1.3 1.3 0 0 1 3.5 3h2.8l1.4 1.5h4.8a1.3 1.3 0 0 1 1.3 1.3v6a1.3 1.3 0 0 1-1.3 1.3h-9A1.3 1.3 0 0 1 2.2 11.8z");
+      svg.appendChild(path);
+    } else if (kind === "import") {
+      const p1 = document.createElementNS(SVG_NS, "path");
+      p1.setAttribute("d", "M2.5 8h6.5m0 0-2.2-2.2M9 8l-2.2 2.2");
+      const p2 = document.createElementNS(SVG_NS, "path");
+      p2.setAttribute("d", "M6.5 4.2V3.3A1.3 1.3 0 0 1 7.8 2h4.4a1.3 1.3 0 0 1 1.3 1.3v9.4A1.3 1.3 0 0 1 12.2 14H7.8a1.3 1.3 0 0 1-1.3-1.3v-.9");
+      svg.append(p1, p2);
+    } else if (kind === "chevron") {
+      const path = document.createElementNS(SVG_NS, "path");
+      path.setAttribute("d", "M6 4.2 9.8 8 6 11.8");
+      svg.appendChild(path);
+    } else {
+      const circle = document.createElementNS(SVG_NS, "circle");
+      circle.setAttribute("cx", "8");
+      circle.setAttribute("cy", "8");
+      circle.setAttribute("r", "5.5");
+      const line1 = document.createElementNS(SVG_NS, "path");
+      line1.setAttribute("d", "M2.8 8h10.4M8 2.5c1.6 1.5 2.4 3.4 2.4 5.5S9.6 12 8 13.5C6.4 12 5.6 10.1 5.6 8S6.4 4 8 2.5z");
+      svg.append(circle, line1);
+    }
+    return svg;
+  }
+
+  function snapshotBookmarksItems() {
+    const pt = document.getElementById("PersonalToolbar");
+    const items = [];
+    if (!pt) {
+      return { items, sig: "" };
+    }
+    const importBtn = pt.querySelector("#import-button");
+    if (importBtn && !importBtn.hidden && !importBtn.collapsed && importBtn.getAttribute("hidden") !== "true") {
+      const cs = getComputedStyle(importBtn);
+      if (cs.display !== "none" && cs.visibility !== "collapse") {
+        items.push({
+          kind: "import",
+          label: importBtn.label || importBtn.getAttribute("label") || "Import bookmarks\u2026",
+        });
+      }
+    }
+    const placesContainer = document.getElementById("PlacesToolbarItems");
+    if (placesContainer) {
+      let btnIdx = 0;
+      for (const child of placesContainer.children) {
+        const tag = child.localName;
+        if (tag === "toolbarseparator") {
+          items.push({ kind: "sep" });
+          continue;
+        }
+        if (tag !== "toolbarbutton" || !child.classList.contains("bookmark-item")) {
+          continue;
+        }
+        const idx = btnIdx++;
+        if (child.hidden || child.collapsed || child.getAttribute("hidden") === "true") {
+          continue;
+        }
+        const node = child._placesNode || null;
+        const isFolder =
+          child.getAttribute("container") === "true" ||
+          child.getAttribute("type") === "menu" ||
+          node?.type === 6;
+        const label = (child.label || child.getAttribute("label") || node?.title || "").trim();
+        const uri = (!isFolder && node?.uri) || "";
+        const image = child.image || child.getAttribute("image") || "";
+        const guid = node?.bookmarkGuid || "";
+        items.push({
+          kind: isFolder ? "folder" : "bookmark",
+          label,
+          uri,
+          image,
+          guid,
+          index: idx,
+        });
+      }
+    }
+    const sig = items.map((it) => `${it.kind}|${it.label}|${it.image || ""}|${it.uri || ""}|${it.guid || ""}`).join("\n");
+    return { items, sig };
+  }
+
+  function selectSplitPaneContainer(container) {
+    if (!container) {
+      return null;
+    }
+    const browser = paneBrowser(container);
+    const tab = browser ? gBrowser.getTabForBrowser(browser) : null;
+    if (container.hasAttribute("data-zia-ess-peek-pane")) {
+      if (typeof focusEssentialPeek === "function") {
+        focusEssentialPeek();
+      }
+    } else if (tab && tab.isConnected && !tab.closing) {
+      if (typeof blurEssentialPeek === "function") {
+        blurEssentialPeek();
+      }
+      gBrowser.selectedTab = tab;
+    }
+    return { browser, tab };
+  }
+
+  function openBookmarkFromMirror(container, item, event) {
+    if (item.kind === "import") {
+      document.getElementById("import-button")?.click();
+      return;
+    }
+    if (item.kind === "folder") {
+      selectSplitPaneContainer(container);
+      requestAnimationFrame(() => {
+        refreshPanes();
+        requestAnimationFrame(() => {
+          const places = document.getElementById("PlacesToolbarItems");
+          const buttons = [...(places?.querySelectorAll(":scope > toolbarbutton.bookmark-item") || [])];
+          const realBtn =
+            (item.guid && buttons.find((b) => b._placesNode?.bookmarkGuid === item.guid)) ||
+            buttons[item.index] ||
+            null;
+          if (realBtn && getComputedStyle(realBtn).visibility === "visible") {
+            realBtn.open = true;
+            if (!realBtn.open) {
+              realBtn.click();
+            }
+          } else {
+            const chev = document.getElementById("PlacesChevron");
+            if (chev && !chev.collapsed) {
+              chev.open = true;
+              if (!chev.open) {
+                chev.click();
+              }
+            }
+          }
+        });
+      });
+      return;
+    }
+    if (!item.uri) {
+      return;
+    }
+    const middleOrMod = event.button === 1 || event.ctrlKey || event.metaKey;
+    if (middleOrMod) {
+      try {
+        if (typeof openTrustedLinkIn === "function") {
+          openTrustedLinkIn(item.uri, "tab");
+        } else {
+          gBrowser.addTrustedTab(item.uri);
+        }
+      } catch (err) {
+        noteError("split bookmarks mirror: open in tab", err);
+      }
+      return;
+    }
+    const { browser } = selectSplitPaneContainer(container) || {};
+    if (!browser) {
+      return;
+    }
+    try {
+      const principal = Services.scriptSecurityManager.getSystemPrincipal();
+      if (typeof browser.loadURI === "function") {
+        browser.loadURI(Services.io.newURI(item.uri), { triggeringPrincipal: principal });
+      } else if (typeof openTrustedLinkIn === "function") {
+        openTrustedLinkIn(item.uri, "current", { targetBrowser: browser });
+      }
+    } catch (err) {
+      noteError("split bookmarks mirror: navigate", err);
+    }
+  }
+
+  function layoutMirrorOverflow(mirror) {
+    const track = mirror?.querySelector(".zia-bm-track");
+    const chevron = mirror?.querySelector(".zia-bm-chevron");
+    if (!track || !chevron) {
+      return;
+    }
+    const children = [...track.children];
+    for (const el of children) {
+      el.hidden = false;
+    }
+    chevron.hidden = true;
+    const avail = track.clientWidth;
+    if (avail <= 0 || track.scrollWidth <= avail + 1) {
+      return;
+    }
+    chevron.hidden = false;
+    const maxW = Math.max(0, track.clientWidth);
+    for (let i = children.length - 1; i >= 0; i--) {
+      if (track.scrollWidth <= maxW + 1) {
+        break;
+      }
+      children[i].hidden = true;
+    }
+  }
+
+  function ensurePaneBookmarksMirror(container, snapshot) {
+    const stack = container.querySelector(".browserStack");
+    const holder = stack?.parentNode || container.querySelector(".browserContainer") || container;
+    let mirror = holder.querySelector(":scope > .zia-pane-bookmarks-mirror");
+    if (!mirror) {
+      mirror = document.createElementNS(XHTML_NS, "div");
+      mirror.className = "zia-pane-bookmarks-mirror";
+      mirror.setAttribute("role", "toolbar");
+      mirror.setAttribute("aria-label", "Bookmarks");
+      const track = document.createElementNS(XHTML_NS, "div");
+      track.className = "zia-bm-track";
+      const chevron = document.createElementNS(XHTML_NS, "button");
+      chevron.className = "zia-bm-chevron";
+      chevron.setAttribute("title", "More bookmarks");
+      chevron.setAttribute("aria-label", "More bookmarks");
+      chevron.hidden = true;
+      chevron.appendChild(makeBmSvg("chevron"));
+      chevron.addEventListener("click", (event) => {
+        event.stopPropagation();
+        selectSplitPaneContainer(container);
+        requestAnimationFrame(() => {
+          refreshPanes();
+          requestAnimationFrame(() => {
+            const realChev = document.getElementById("PlacesChevron");
+            if (realChev && !realChev.collapsed) {
+              realChev.open = true;
+              if (!realChev.open) {
+                realChev.click();
+              }
+            }
+          });
+        });
+      });
+      mirror.append(track, chevron);
+      mirror.addEventListener("mousedown", (event) => {
+        if (event.button === 1) {
+          event.preventDefault();
+        }
+      });
+      const bar = holder.querySelector(":scope > .zia-pane-bar");
+      if (bar?.nextSibling) {
+        holder.insertBefore(mirror, bar.nextSibling);
+      } else {
+        holder.insertBefore(mirror, holder.firstChild);
+      }
+    }
+
+    if (mirror.dataset.bmSig !== snapshot.sig) {
+      mirror.dataset.bmSig = snapshot.sig;
+      const track = mirror.querySelector(".zia-bm-track");
+      track.textContent = "";
+      for (const item of snapshot.items) {
+        if (item.kind === "sep") {
+          const sep = document.createElementNS(XHTML_NS, "span");
+          sep.className = "zia-bm-sep";
+          track.appendChild(sep);
+          continue;
+        }
+        const btn = document.createElementNS(XHTML_NS, "button");
+        btn.className = "zia-bm-item";
+        if (item.kind === "folder") {
+          btn.dataset.bmFolder = "true";
+        }
+        btn.setAttribute("title", item.uri ? `${item.label}\n${item.uri}` : item.label);
+        if (item.image) {
+          const img = document.createElementNS(XHTML_NS, "img");
+          img.className = "zia-bm-icon";
+          img.setAttribute("src", item.image);
+          img.setAttribute("alt", "");
+          img.addEventListener("error", () => {
+            img.replaceWith(makeBmSvg(item.kind === "folder" ? "folder" : "globe"));
+          });
+          btn.appendChild(img);
+        } else {
+          const svg = makeBmSvg(item.kind === "import" ? "import" : item.kind === "folder" ? "folder" : "globe");
+          svg.classList.add("zia-bm-icon");
+          btn.appendChild(svg);
+        }
+        if (item.label) {
+          const span = document.createElementNS(XHTML_NS, "span");
+          span.className = "zia-bm-label";
+          span.textContent = item.label;
+          btn.appendChild(span);
+        }
+        btn.addEventListener("click", (event) => {
+          event.stopPropagation();
+          openBookmarkFromMirror(container, item, event);
+        });
+        btn.addEventListener("auxclick", (event) => {
+          if (event.button === 1) {
+            event.stopPropagation();
+            openBookmarkFromMirror(container, item, event);
+          }
+        });
+        track.appendChild(btn);
+      }
+    }
+    syncMirrorTheme(container, mirror);
+    layoutMirrorOverflow(mirror);
+    return mirror;
+  }
+
+  function syncMirrorTheme(container, mirrorOverride = null) {
+    const mirror = mirrorOverride || container?.querySelector?.(".zia-pane-bookmarks-mirror");
+    const bar = container?.querySelector?.(".zia-pane-bar");
+    if (!mirror || !bar) {
+      return;
+    }
+    const isNewTab = bar.getAttribute("zia-newtab-pane") === "true";
+    const isLight = isNewTab ? root.hasAttribute("zia-light") : bar.hasAttribute("light");
+    mirror.toggleAttribute("transparent", isNewTab);
+    mirror.toggleAttribute("light", isLight);
+    if (isNewTab) {
+      mirror.style.setProperty("--zia-pane-bg", "transparent");
+    } else {
+      const paneBg = bar.style.getPropertyValue("--zia-pane-bg").trim() || getComputedStyle(bar).backgroundColor;
+      if (paneBg) {
+        mirror.style.setProperty("--zia-pane-bg", paneBg);
+      }
+    }
+  }
+
   function clearSplitBookmarks() {
     lastBookmarksHost = null;
-    if (bookmarksResizeObserver && observedBookmarksHost) {
-      bookmarksResizeObserver.unobserve(observedBookmarksHost);
-      observedBookmarksHost = null;
+    lastBookmarksSnapshotSig = "";
+    if (bookmarksResizeObserver) {
+      for (const el of observedBookmarksContainers) {
+        bookmarksResizeObserver.unobserve(el);
+      }
+      observedBookmarksContainers.clear();
     }
     root.removeAttribute("zia-split-bookmarks");
     root.removeAttribute("zia-split-bookmarks-light");
@@ -13840,8 +14176,12 @@
     ]) {
       clearRootSplitVar(name);
     }
-    for (const el of gBrowser.tabpanels?.querySelectorAll?.("[zia-pane-has-bookmarks]") || []) {
+    for (const el of gBrowser.tabpanels?.querySelectorAll?.("[zia-pane-has-bookmarks], [zia-pane-bookmarks-host]") || []) {
       el.removeAttribute("zia-pane-has-bookmarks");
+      el.removeAttribute("zia-pane-bookmarks-host");
+    }
+    for (const mirror of gBrowser.tabpanels?.querySelectorAll?.(".zia-pane-bookmarks-mirror") || []) {
+      mirror.remove();
     }
   }
 
@@ -13872,43 +14212,62 @@
       return;
     }
 
-    // Dock inside the active split pane, never on a Chat pane. If the user clicks
-    // into a Chat pane beside a webpage, keep the bookmarks bar parked cleanly on
-    // the webpage pane so it doesn't jump; if all panes are Chat, hide it visually
-    // (without display:none so Firefox's PlacesToolbar never drops items).
+    const nonChatContainers = containers.filter((c) => !isChatPaneContainer(c));
+
+    // Active non-Chat pane hosts the real native #PersonalToolbar; every other
+    // non-Chat split pane displays a pixel-matched clickable mirror so all non-Chat
+    // split panes show the bookmarks bar simultaneously with zero layout jump on
+    // focus switch. Chat panes never show a bookmarks bar.
     let host = null;
     if (focused && !isChatPaneContainer(focused)) {
       host = focused;
-    } else if (lastBookmarksHost && containers.includes(lastBookmarksHost) && !isChatPaneContainer(lastBookmarksHost)) {
+    } else if (lastBookmarksHost && nonChatContainers.includes(lastBookmarksHost)) {
       host = lastBookmarksHost;
     } else {
-      host = containers.find((c) => !isChatPaneContainer(c)) || null;
+      host = nonChatContainers[0] || null;
     }
 
+    // Remove stale attributes/mirrors from containers no longer in this split
+    const nonChatSet = new Set(nonChatContainers);
+    for (const el of gBrowser.tabpanels?.querySelectorAll?.("[zia-pane-has-bookmarks], [zia-pane-bookmarks-host]") || []) {
+      if (!nonChatSet.has(el)) {
+        el.removeAttribute("zia-pane-has-bookmarks");
+        el.removeAttribute("zia-pane-bookmarks-host");
+        el.querySelector(".zia-pane-bookmarks-mirror")?.remove();
+      }
+    }
     for (const c of containers) {
-      c.toggleAttribute("zia-pane-has-bookmarks", c === host);
+      const wantsBm = nonChatSet.has(c);
+      c.toggleAttribute("zia-pane-has-bookmarks", wantsBm);
+      c.toggleAttribute("zia-pane-bookmarks-host", c === host);
+      if (!wantsBm) {
+        c.querySelector(".zia-pane-bookmarks-mirror")?.remove();
+      }
+    }
+
+    if (bookmarksResizeObserver) {
+      for (const el of [...observedBookmarksContainers]) {
+        if (!nonChatSet.has(el)) {
+          bookmarksResizeObserver.unobserve(el);
+          observedBookmarksContainers.delete(el);
+        }
+      }
+      for (const c of nonChatContainers) {
+        if (!observedBookmarksContainers.has(c)) {
+          bookmarksResizeObserver.observe(c);
+          observedBookmarksContainers.add(c);
+        }
+      }
     }
 
     if (!host) {
       lastBookmarksHost = null;
-      if (bookmarksResizeObserver && observedBookmarksHost) {
-        bookmarksResizeObserver.unobserve(observedBookmarksHost);
-        observedBookmarksHost = null;
-      }
       root.setAttribute("zia-split-bookmarks", "hidden");
       root.removeAttribute("zia-split-bookmarks-inactive");
       return;
     }
 
     lastBookmarksHost = host;
-    if (bookmarksResizeObserver && observedBookmarksHost !== host) {
-      if (observedBookmarksHost) {
-        bookmarksResizeObserver.unobserve(observedBookmarksHost);
-      }
-      bookmarksResizeObserver.observe(host);
-      observedBookmarksHost = host;
-    }
-
     const bar = host.querySelector(".zia-pane-bar");
     const hostRect = host.getBoundingClientRect();
     const barRect = bar?.getBoundingClientRect();
@@ -13931,6 +14290,12 @@
     syncSplitBookmarksTheme(host);
     root.setAttribute("zia-split-bookmarks", "docked");
     root.toggleAttribute("zia-split-bookmarks-inactive", host !== focused);
+
+    const snapshot = snapshotBookmarksItems();
+    lastBookmarksSnapshotSig = snapshot.sig;
+    for (const c of nonChatContainers) {
+      ensurePaneBookmarksMirror(c, snapshot);
+    }
   }
 
   function placeWindowButtons(containers) {
@@ -13990,11 +14355,46 @@
         attributeFilter: ["collapsed", "hidden"],
       });
     }
+    const placesItems = document.getElementById("PlacesToolbarItems");
+    if (placesItems) {
+      new MutationObserver(() => {
+        if (root.getAttribute("zia-split") !== "true" || bookmarksItemsFrame) {
+          return;
+        }
+        bookmarksItemsFrame = requestAnimationFrame(() => {
+          bookmarksItemsFrame = 0;
+          if (root.getAttribute("zia-split") !== "true") {
+            return;
+          }
+          const snap = snapshotBookmarksItems();
+          if (snap.sig !== lastBookmarksSnapshotSig) {
+            lastBookmarksSnapshotSig = snap.sig;
+            for (const c of splitContainers()) {
+              if (c.hasAttribute("zia-pane-has-bookmarks")) {
+                ensurePaneBookmarksMirror(c, snap);
+              }
+            }
+          }
+        });
+      }).observe(placesItems, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["label", "image", "hidden", "collapsed"],
+      });
+    }
     if (typeof ResizeObserver === "function") {
       bookmarksResizeObserver = new ResizeObserver(() => {
-        if (root.getAttribute("zia-split") === "true" && !panels.hasAttribute("zen-split-resizing")) {
-          schedulePanes();
+        if (root.getAttribute("zia-split") !== "true") {
+          return;
         }
+        if (panels.hasAttribute("zen-split-resizing")) {
+          for (const m of panels.querySelectorAll(".zia-pane-bookmarks-mirror")) {
+            layoutMirrorOverflow(m);
+          }
+          return;
+        }
+        schedulePanes();
       });
       if (pt) {
         bookmarksResizeObserver.observe(pt);

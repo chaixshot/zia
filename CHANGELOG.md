@@ -4,6 +4,13 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.217] — 2026-12-28
+
+### Added
+- **Bookmarks toolbar shown simultaneously on every non-Chat split pane (`src/js/11-split-panes.js`, `src/css/12-split-panes-and-bottom-address-bar.css`):**
+  - While the active non-Chat split pane hosts Firefox's native `#PersonalToolbar`, every other non-Chat split pane now renders a pixel-matched, clickable `.zia-pane-bookmarks-mirror` bar right below its `.zia-pane-bar` — syncing each pane's own sampled background color and light/dark ink, dynamically handling overflow (`>`), eliminating vertical page-shift when switching focus between panes, and staying synced live via `MutationObserver` + `ResizeObserver`.
+  - Clicking a bookmark on an inactive pane focuses and navigates that pane directly (middle/Ctrl-click opens in a new tab), clicking a folder or `>` chevron focuses the pane and opens the native Firefox menu, and Chat panes/standalone Chat tabs remain free of any bookmarks bar.
+
 ## [2.122.216] — 2026-12-28
 
 ### Fixed
