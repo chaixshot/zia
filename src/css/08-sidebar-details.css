@@ -99,6 +99,20 @@
   background: rgba(255, 255, 255, 0.13) !important;
 }
 
+:root[zen-sidebar-expanded="true"] .pinned-tabs-container-separator::before {
+  content: "Recents";
+  flex: none;
+  font-size: var(--zen-font-size-10, 11px);
+  font-weight: var(--zen-font-weight-medium, 500);
+  line-height: 1;
+  color: inherit;
+  opacity: var(--zen-opacity-50, 0.5);
+  padding-inline: var(--zen-space-4, 4px) var(--zen-space-4, 4px);
+  white-space: nowrap;
+  user-select: none;
+  pointer-events: none;
+}
+
 .tabbrowser-tab:not([zen-essential], [visuallyselected]):hover > .tab-stack > .tab-background {
   background: var(--zia-tab-hover-bg) !important;
 }

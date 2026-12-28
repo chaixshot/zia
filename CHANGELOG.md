@@ -4,6 +4,12 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.226] — 2026-12-28
+
+### Added
+- **Always-visible `Recents` label on the sidebar pinned-tabs separator (`src/css/08-sidebar-details.css`):**
+  - Added a `Recents` label via `.pinned-tabs-container-separator::before` on the left side of the pinned/normal tabs divider in expanded sidebar mode, styled identically to Zen's hover `Clear` text (`var(--zen-font-size-10)`, `var(--zen-font-weight-medium)`, `var(--zen-opacity-50)`, `8px` gap to the divider line) while staying hidden in collapsed icon-only sidebar mode or when the separator is hidden.
+
 ## [2.122.225] — 2026-12-28
 
 ### Added
