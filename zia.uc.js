@@ -4490,11 +4490,14 @@
   function applyNewTabToolbarColor(theme = null) {
     const wrapper = document.getElementById("zen-appcontent-wrapper");
     const browser = gBrowser?.selectedBrowser;
-    const onNewTab =
-      !!browser &&
-      ((isZiaNewTab(browser.currentURI) && newTabDiaPageEnabled()) ||
-        (typeof isZiaChat === "function" && isZiaChat(browser.currentURI)));
+    const onChat = !!browser && typeof isZiaChat === "function" && isZiaChat(browser.currentURI);
+    const onNewTab = !!browser && ((isZiaNewTab(browser.currentURI) && newTabDiaPageEnabled()) || onChat);
     if (wrapper) {
+      if (onChat) {
+        wrapper.setAttribute("zia-on-chat", "true");
+      } else {
+        wrapper.removeAttribute("zia-on-chat");
+      }
       if (onNewTab) {
         wrapper.setAttribute("zia-on-newtab", "true");
       } else {
@@ -6553,6 +6556,20 @@
       },
     };
     gBrowser.addTabsProgressListener(transparencyListener);
+    const syncChatWrapperFlag = () => {
+      const wrapper = document.getElementById("zen-appcontent-wrapper");
+      const browser = gBrowser?.selectedBrowser;
+      if (wrapper) {
+        const onChat = !!browser && typeof isZiaChat === "function" && isZiaChat(browser.currentURI);
+        if (onChat) {
+          wrapper.setAttribute("zia-on-chat", "true");
+        } else {
+          wrapper.removeAttribute("zia-on-chat");
+        }
+      }
+    };
+    gBrowser.tabContainer.addEventListener("TabSelect", syncChatWrapperFlag);
+    syncChatWrapperFlag();
 
     // Attach to any Zia new tab already loaded in this window
     for (const tab of gBrowser.tabs || []) {
@@ -13580,6 +13597,8 @@
     }
     const title = (browser.contentTitle || tab?.label || "").trim();
     const addressEl = bar.querySelector(".zia-pane-address");
+    const wasChatPane = bar.getAttribute("zia-chat-pane") === "true";
+    const wasNewTabPane = bar.getAttribute("zia-newtab-pane") === "true";
     if (isChatPane) {
       bar.setAttribute("zia-chat-pane", "true");
       bar.removeAttribute("zia-newtab-pane");
@@ -13618,6 +13637,9 @@
     const reload = bar.querySelector(".zia-pane-reload");
     reload.querySelector("img").setAttribute("src", `${ICONS}${busy ? "stop" : "reload"}.svg`);
     reload.setAttribute("title", busy ? "Stop" : "Reload");
+    if (wasChatPane !== isChatPane || wasNewTabPane !== isNewTabPane) {
+      schedulePanes();
+    }
   }
 
   async function colorPaneBar(container) {
@@ -13648,6 +13670,9 @@
     bar.style.setProperty("--zia-pane-bg", bg);
     container.style.setProperty("--zia-pane-bg", bg);
     bar.toggleAttribute("light", wantsDarkInk(reading.rgb));
+    if (container.hasAttribute("zia-pane-has-bookmarks")) {
+      syncSplitBookmarksTheme(container);
+    }
   }
 
   function colorPaneSoon(container, delay = 60) {
@@ -13682,6 +13707,7 @@
     }
     if (containers.length < 2) {
       restorePaneExtensions();
+      clearSplitBookmarks();
       return;
     }
 
@@ -13707,6 +13733,7 @@
     placeWindowButtons(containers);
     placeOpenedAddressBar(containers);
     placePaneExtensions(containers);
+    placeSplitBookmarks(containers, focused);
   }
 
   const PANE_EXTENSION_ITEMS = "#nav-bar-customization-target > .unified-extensions-item";
@@ -13771,6 +13798,141 @@
   // The window's buttons (minimise, maximise, close) at the end of the top-right pane's
   // toolbar: they're in the main toolbar, which a split hides (#524). Room is kept for them
   // there, and they're drawn over it.
+  let lastBookmarksHost = null;
+  let bookmarksResizeObserver = null;
+  let observedBookmarksHost = null;
+
+  function isChatPaneContainer(container) {
+    if (!container) {
+      return false;
+    }
+    const bar = container.querySelector(".zia-pane-bar");
+    if (bar?.getAttribute("zia-chat-pane") === "true") {
+      return true;
+    }
+    const browser = paneBrowser(container);
+    return !!(browser && typeof isZiaChat === "function" && isZiaChat(browser.currentURI));
+  }
+
+  function clearRootSplitVar(name) {
+    if (lastRootSplitVars.has(name)) {
+      lastRootSplitVars.delete(name);
+      root.style.removeProperty(name);
+    }
+  }
+
+  function clearSplitBookmarks() {
+    lastBookmarksHost = null;
+    if (bookmarksResizeObserver && observedBookmarksHost) {
+      bookmarksResizeObserver.unobserve(observedBookmarksHost);
+      observedBookmarksHost = null;
+    }
+    root.removeAttribute("zia-split-bookmarks");
+    root.removeAttribute("zia-split-bookmarks-light");
+    root.removeAttribute("zia-split-bookmarks-transparent");
+    root.removeAttribute("zia-split-bookmarks-inactive");
+    for (const name of [
+      "--zia-split-bookmarks-left",
+      "--zia-split-bookmarks-top",
+      "--zia-split-bookmarks-width",
+      "--zia-split-bookmarks-height",
+      "--zia-split-bookmarks-bg",
+    ]) {
+      clearRootSplitVar(name);
+    }
+    for (const el of gBrowser.tabpanels?.querySelectorAll?.("[zia-pane-has-bookmarks]") || []) {
+      el.removeAttribute("zia-pane-has-bookmarks");
+    }
+  }
+
+  function syncSplitBookmarksTheme(host) {
+    const bar = host?.querySelector?.(".zia-pane-bar");
+    if (!bar) {
+      return;
+    }
+    const isNewTab = bar.getAttribute("zia-newtab-pane") === "true";
+    const isLight = isNewTab ? root.hasAttribute("zia-light") : bar.hasAttribute("light");
+    root.toggleAttribute("zia-split-bookmarks-transparent", isNewTab);
+    root.toggleAttribute("zia-split-bookmarks-light", isLight);
+    if (isNewTab) {
+      setRootSplitVar("--zia-split-bookmarks-bg", "transparent");
+    } else {
+      const paneBg = bar.style.getPropertyValue("--zia-pane-bg").trim() || getComputedStyle(bar).backgroundColor;
+      if (paneBg) {
+        setRootSplitVar("--zia-split-bookmarks-bg", paneBg);
+      }
+    }
+  }
+
+  function placeSplitBookmarks(containers = splitContainers(), focused = focusedSplitContainer(containers)) {
+    const pt = document.getElementById("PersonalToolbar");
+    const enabled = !!pt && !pt.collapsed && pt.getAttribute("collapsed") !== "true" && !pt.hidden;
+    if (!enabled || containers.length < 2) {
+      clearSplitBookmarks();
+      return;
+    }
+
+    // Dock inside the active split pane, never on a Chat pane. If the user clicks
+    // into a Chat pane beside a webpage, keep the bookmarks bar parked cleanly on
+    // the webpage pane so it doesn't jump; if all panes are Chat, hide it visually
+    // (without display:none so Firefox's PlacesToolbar never drops items).
+    let host = null;
+    if (focused && !isChatPaneContainer(focused)) {
+      host = focused;
+    } else if (lastBookmarksHost && containers.includes(lastBookmarksHost) && !isChatPaneContainer(lastBookmarksHost)) {
+      host = lastBookmarksHost;
+    } else {
+      host = containers.find((c) => !isChatPaneContainer(c)) || null;
+    }
+
+    for (const c of containers) {
+      c.toggleAttribute("zia-pane-has-bookmarks", c === host);
+    }
+
+    if (!host) {
+      lastBookmarksHost = null;
+      if (bookmarksResizeObserver && observedBookmarksHost) {
+        bookmarksResizeObserver.unobserve(observedBookmarksHost);
+        observedBookmarksHost = null;
+      }
+      root.setAttribute("zia-split-bookmarks", "hidden");
+      root.removeAttribute("zia-split-bookmarks-inactive");
+      return;
+    }
+
+    lastBookmarksHost = host;
+    if (bookmarksResizeObserver && observedBookmarksHost !== host) {
+      if (observedBookmarksHost) {
+        bookmarksResizeObserver.unobserve(observedBookmarksHost);
+      }
+      bookmarksResizeObserver.observe(host);
+      observedBookmarksHost = host;
+    }
+
+    const bar = host.querySelector(".zia-pane-bar");
+    const hostRect = host.getBoundingClientRect();
+    const barRect = bar?.getBoundingClientRect();
+    const atBottom = root.getAttribute("zia-urlbar-position") === "bottom";
+    const left = Math.round(barRect && barRect.width > 0 ? barRect.left : hostRect.left);
+    const width = Math.round(barRect && barRect.width > 0 ? barRect.width : hostRect.width);
+    const top = Math.round(atBottom ? hostRect.top : barRect ? barRect.bottom : hostRect.top);
+    if (width < 40) {
+      root.setAttribute("zia-split-bookmarks", "hidden");
+      return;
+    }
+
+    const ptRect = pt.getBoundingClientRect();
+    const measuredH = ptRect.height >= 18 && ptRect.height <= 48 ? Math.round(ptRect.height) : 28;
+
+    setRootSplitVar("--zia-split-bookmarks-left", `${left}px`);
+    setRootSplitVar("--zia-split-bookmarks-top", `${top}px`);
+    setRootSplitVar("--zia-split-bookmarks-width", `${width}px`);
+    setRootSplitVar("--zia-split-bookmarks-height", `${measuredH}px`);
+    syncSplitBookmarksTheme(host);
+    root.setAttribute("zia-split-bookmarks", "docked");
+    root.toggleAttribute("zia-split-bookmarks-inactive", host !== focused);
+  }
+
   function placeWindowButtons(containers) {
     let corner = null;
     for (const container of containers) {
@@ -13816,8 +13978,32 @@
       attributeFilter: ["zen-split-view", "zen-split", "data-zia-ess-peek", "data-zia-ess-peek-pane"],
     });
     gBrowser.tabContainer.addEventListener("TabSelect", schedulePanes);
-    window.addEventListener("beforecustomization", restorePaneExtensions);
+    window.addEventListener("beforecustomization", () => {
+      restorePaneExtensions();
+      clearSplitBookmarks();
+    });
     window.addEventListener("aftercustomization", schedulePanes);
+    const pt = document.getElementById("PersonalToolbar");
+    if (pt) {
+      new MutationObserver(schedulePanes).observe(pt, {
+        attributes: true,
+        attributeFilter: ["collapsed", "hidden"],
+      });
+    }
+    if (typeof ResizeObserver === "function") {
+      bookmarksResizeObserver = new ResizeObserver(() => {
+        if (root.getAttribute("zia-split") === "true" && !panels.hasAttribute("zen-split-resizing")) {
+          schedulePanes();
+        }
+      });
+      if (pt) {
+        bookmarksResizeObserver.observe(pt);
+      }
+      const appWrapper = document.getElementById("zen-appcontent-wrapper");
+      if (appWrapper) {
+        bookmarksResizeObserver.observe(appWrapper);
+      }
+    }
     gBrowser.tabContainer.addEventListener("TabAttrModified", (event) => {
       const container = paneOfBrowser(event.target.linkedBrowser);
       if (container) {

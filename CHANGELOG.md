@@ -4,6 +4,13 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.216] — 2026-12-28
+
+### Fixed
+- **Bookmarks toolbar docked cleanly inside the active non-Chat split pane (`src/js/11-split-panes.js`, `src/js/05b-newtab-page.js`, `src/css/12-split-panes-and-bottom-address-bar.css`):**
+  - Docked `#PersonalToolbar` strictly to the active non-Chat split pane's exact bounds right below its `.zia-pane-bar`, syncing the pane's sampled background color and light/dark ink and offsetting that pane's `.browserStack` `margin-top` so bookmarks never clip over web content or bleed across the split divider.
+  - Kept the bookmarks bar off Chat panes (staying parked on the paired webpage pane in split view without jumping, or hiding cleanly via `visibility: hidden` if only Chat panes are open) and collapsed it vertically (preserving full width) on standalone Chat tabs so Firefox's `PlacesToolbar` never drops bookmarks when switching back to normal tabs.
+
 ## [2.122.215] — 2026-12-27
 
 ### Fixed

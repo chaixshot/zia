@@ -1376,11 +1376,14 @@
   function applyNewTabToolbarColor(theme = null) {
     const wrapper = document.getElementById("zen-appcontent-wrapper");
     const browser = gBrowser?.selectedBrowser;
-    const onNewTab =
-      !!browser &&
-      ((isZiaNewTab(browser.currentURI) && newTabDiaPageEnabled()) ||
-        (typeof isZiaChat === "function" && isZiaChat(browser.currentURI)));
+    const onChat = !!browser && typeof isZiaChat === "function" && isZiaChat(browser.currentURI);
+    const onNewTab = !!browser && ((isZiaNewTab(browser.currentURI) && newTabDiaPageEnabled()) || onChat);
     if (wrapper) {
+      if (onChat) {
+        wrapper.setAttribute("zia-on-chat", "true");
+      } else {
+        wrapper.removeAttribute("zia-on-chat");
+      }
       if (onNewTab) {
         wrapper.setAttribute("zia-on-newtab", "true");
       } else {
@@ -3439,6 +3442,20 @@
       },
     };
     gBrowser.addTabsProgressListener(transparencyListener);
+    const syncChatWrapperFlag = () => {
+      const wrapper = document.getElementById("zen-appcontent-wrapper");
+      const browser = gBrowser?.selectedBrowser;
+      if (wrapper) {
+        const onChat = !!browser && typeof isZiaChat === "function" && isZiaChat(browser.currentURI);
+        if (onChat) {
+          wrapper.setAttribute("zia-on-chat", "true");
+        } else {
+          wrapper.removeAttribute("zia-on-chat");
+        }
+      }
+    };
+    gBrowser.tabContainer.addEventListener("TabSelect", syncChatWrapperFlag);
+    syncChatWrapperFlag();
 
     // Attach to any Zia new tab already loaded in this window
     for (const tab of gBrowser.tabs || []) {
