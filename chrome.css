@@ -5606,7 +5606,7 @@ zen-split-fake-tab {
   letter-spacing: -0.005em;
   color: inherit;
   opacity: 0.58;
-  padding-inline: 10px var(--zen-space-4, 4px);
+  padding-inline: 2px var(--zen-space-4, 4px);
   white-space: nowrap;
   user-select: none;
   pointer-events: none;

@@ -4,6 +4,12 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.230] — 2026-12-28
+
+### Changed
+- **Aligned `Recents` divider label flush with the Essentials tile left edge (`src/css/08-sidebar-details.css`):**
+  - Set `.pinned-tabs-container-separator::before` start padding to `2px` (`5px + 2px = 7px`, matching `#zen-essentials` tile left edge `7px` with `0.0px` delta).
+
 ## [2.122.229] — 2026-12-28
 
 ### Changed
