@@ -13346,7 +13346,41 @@ zen-workspace-creation {
   }
 }
 
-:root[zen-single-toolbar="true"] #zia-add-pane-btn,
+/* Single-toolbar mode: compact [◫ Add] pill tucked inside the trailing right
+   edge of the sidebar URL bar (auto-shrinks to icon-only on narrow sidebars, and
+   hides while typing in the expanded URL bar or when the sidebar is collapsed). */
+:root[zen-single-toolbar="true"]:not([zen-little-window="true"]):not([inDOMFullscreen="true"]):not([popup-window]) {
+  & #zia-add-pane-btn {
+    position: relative;
+    z-index: 2;
+    height: 22px;
+    padding: 0 7px 0 6px;
+    margin-inline: 4px 2px;
+    gap: 4px;
+    font-size: 11px;
+
+    & svg {
+      width: 12px;
+      height: 10px;
+    }
+
+    &[data-compact="icon"] {
+      width: 24px;
+      padding: 0;
+      gap: 0;
+
+      & .zia-add-pane-label {
+        display: none;
+      }
+    }
+  }
+
+  & #urlbar:is([focused], [breakout-extend], [zen-floating-urlbar="true"]) #zia-add-pane-btn {
+    display: none !important;
+  }
+}
+
+:root[zen-single-toolbar="true"]:not([zen-sidebar-expanded="true"]) #zia-add-pane-btn,
 :root[zia-split="true"] #zia-add-pane-btn {
   display: none !important;
 }
@@ -13426,6 +13460,35 @@ zen-workspace-creation {
   border-left: 1px solid rgba(255, 255, 255, 0.12);
   transform: rotate(45deg);
   pointer-events: none;
+}
+
+#zia-add-popover[data-arrow-side="left"] {
+  transform-origin: top left;
+
+  & .zia-add-popover-arrow {
+    top: var(--zia-add-arrow-y, 24px);
+    left: -6px;
+    margin-left: 0;
+    margin-top: -6px;
+    border-top: 0;
+    border-left: 1px solid rgba(255, 255, 255, 0.12);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  }
+}
+
+#zia-add-popover[data-arrow-side="right"] {
+  transform-origin: top right;
+
+  & .zia-add-popover-arrow {
+    top: var(--zia-add-arrow-y, 24px);
+    left: auto;
+    right: -6px;
+    margin-left: 0;
+    margin-top: -6px;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    border-left: 0;
+    border-right: 1px solid rgba(255, 255, 255, 0.12);
+  }
 }
 
 :root[zia-light] .zia-add-popover-arrow {

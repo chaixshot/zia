@@ -4,6 +4,13 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.221] — 2026-12-28
+
+### Added
+- **Single-toolbar `[◫ Add]` pill inside the sidebar URL bar (`src/js/28z-chat-pane.js`, `src/css/28z-chat-pane.css`):**
+  - Docked `#zia-add-pane-btn` cleanly inside the trailing right edge of `#urlbar-input-container` in single-toolbar mode (auto-collapsing to icon-only on narrow sidebars `< 185px`, hiding cleanly while typing in the expanded URL bar or when the sidebar is collapsed, and preventing accidental URL bar focus on click).
+  - Updated `#zia-add-popover` to open beside the sidebar with a left- or right-pointing arrow aimed directly at `[◫ Add]` in single-toolbar mode, and live-migrates `#zia-add-pane-btn` seamlessly whenever switching between single-toolbar and multi-toolbar modes.
+
 ## [2.122.220] — 2026-12-28
 
 ### Fixed

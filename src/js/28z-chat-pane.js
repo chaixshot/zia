@@ -4544,15 +4544,48 @@
 
     const rect = anchorBtn.getBoundingClientRect();
     const popW = pop.offsetWidth || 376;
+    const popH = pop.offsetHeight || 260;
     const margin = 12;
-    const anchorCenterX = rect.left + rect.width / 2;
-    const left = Math.max(margin, Math.min(window.innerWidth - popW - margin, rect.right - popW + 6));
-    const top = Math.round(rect.bottom + 9);
-    const arrowLeft = Math.max(20, Math.min(popW - 20, anchorCenterX - left));
+    const isSingle = root.getAttribute("zen-single-toolbar") === "true";
 
-    pop.style.left = `${Math.round(left)}px`;
-    pop.style.top = `${top}px`;
-    pop.style.setProperty("--zia-add-arrow-x", `${Math.round(arrowLeft)}px`);
+    if (isSingle) {
+      const rightSide = root.getAttribute("zen-right-side") === "true";
+      const toolbox = document.getElementById("navigator-toolbox");
+      const tbRect = toolbox?.getBoundingClientRect();
+      const anchorCenterY = rect.top + rect.height / 2;
+      const sideSpace = rightSide
+        ? (tbRect ? tbRect.left : rect.left) - popW - margin * 2
+        : window.innerWidth - (tbRect ? tbRect.right : rect.right) - popW - margin * 2;
+      if (sideSpace >= 0) {
+        const left = rightSide
+          ? Math.max(margin, Math.round((tbRect ? tbRect.left : rect.left) - popW - 10))
+          : Math.min(window.innerWidth - popW - margin, Math.round((tbRect ? tbRect.right : rect.right) + 10));
+        const top = Math.max(margin, Math.min(window.innerHeight - popH - margin, Math.round(rect.top - 10)));
+        const arrowY = Math.max(18, Math.min(popH - 18, anchorCenterY - top));
+        pop.setAttribute("data-arrow-side", rightSide ? "right" : "left");
+        pop.style.left = `${left}px`;
+        pop.style.top = `${top}px`;
+        pop.style.setProperty("--zia-add-arrow-y", `${Math.round(arrowY)}px`);
+      } else {
+        const anchorCenterX = rect.left + rect.width / 2;
+        const left = Math.max(margin, Math.min(window.innerWidth - popW - margin, rect.left));
+        const top = Math.round(rect.bottom + 9);
+        const arrowLeft = Math.max(20, Math.min(popW - 20, anchorCenterX - left));
+        pop.setAttribute("data-arrow-side", "top");
+        pop.style.left = `${Math.round(left)}px`;
+        pop.style.top = `${top}px`;
+        pop.style.setProperty("--zia-add-arrow-x", `${Math.round(arrowLeft)}px`);
+      }
+    } else {
+      const anchorCenterX = rect.left + rect.width / 2;
+      const left = Math.max(margin, Math.min(window.innerWidth - popW - margin, rect.right - popW + 6));
+      const top = Math.round(rect.bottom + 9);
+      const arrowLeft = Math.max(20, Math.min(popW - 20, anchorCenterX - left));
+      pop.setAttribute("data-arrow-side", "top");
+      pop.style.left = `${Math.round(left)}px`;
+      pop.style.top = `${top}px`;
+      pop.style.setProperty("--zia-add-arrow-x", `${Math.round(arrowLeft)}px`);
+    }
 
     requestAnimationFrame(() => {
       ziaAddPopoverInput?.focus();
@@ -4585,6 +4618,26 @@
     return svg;
   }
 
+  let ziaAddUrlbarResizeObserver = null;
+
+  function syncZiaAddCompactState() {
+    const btn = document.getElementById("zia-add-pane-btn");
+    if (!btn) {
+      return;
+    }
+    if (root.getAttribute("zen-single-toolbar") !== "true") {
+      btn.removeAttribute("data-compact");
+      return;
+    }
+    const urlbar = document.getElementById("urlbar");
+    const w = urlbar?.getBoundingClientRect?.().width || 0;
+    if (w > 0 && w < 185) {
+      btn.setAttribute("data-compact", "icon");
+    } else {
+      btn.removeAttribute("data-compact");
+    }
+  }
+
   function installZiaAddButton() {
     const navBar = document.getElementById("nav-bar");
     if (!navBar) {
@@ -4596,7 +4649,7 @@
       btn.id = "zia-add-pane-btn";
       btn.type = "button";
       btn.className = "zia-add-pane-btn";
-      btn.setAttribute("title", "Add pane (Webpage, Chat, pinned sites)");
+      btn.setAttribute("title", "Add pane (Webpage, Chat, Essentials, pinned sites)");
       btn.setAttribute("aria-label", "Add pane");
       btn.setAttribute("aria-haspopup", "dialog");
       btn.setAttribute("aria-expanded", "false");
@@ -4606,7 +4659,12 @@
       label.textContent = "Add";
       btn.append(makeSplitAddIconSvg(), label);
 
+      btn.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      });
       btn.addEventListener("mousedown", (event) => {
+        event.preventDefault();
         event.stopPropagation();
       });
       btn.addEventListener("click", (event) => {
@@ -4616,7 +4674,27 @@
       });
     }
 
-    // Place right next to pinned extensions / unified extensions button, before PanelUI & window controls
+    const isSingle = root.getAttribute("zen-single-toolbar") === "true";
+    if (isSingle) {
+      const urlbarInputContainer =
+        document.querySelector("#urlbar > #urlbar-input-container") ||
+        document.querySelector("#urlbar > .urlbar-input-container");
+      if (urlbarInputContainer) {
+        if (btn.parentNode !== urlbarInputContainer || btn.nextElementSibling) {
+          urlbarInputContainer.append(btn);
+        }
+        const urlbar = document.getElementById("urlbar");
+        if (urlbar && typeof ResizeObserver === "function" && !ziaAddUrlbarResizeObserver) {
+          ziaAddUrlbarResizeObserver = new ResizeObserver(syncZiaAddCompactState);
+          ziaAddUrlbarResizeObserver.observe(urlbar);
+        }
+        syncZiaAddCompactState();
+        return btn;
+      }
+    }
+
+    btn.removeAttribute("data-compact");
+    // Multi-toolbar: place right next to pinned extensions / unified extensions button, before PanelUI & window controls
     const unifiedExt = document.getElementById("unified-extensions-button");
     const panelUi = document.getElementById("PanelUI-button");
     const winBtns = navBar.querySelector(":scope > .titlebar-buttonbox-container");
@@ -4918,6 +4996,13 @@
     };
     window.addEventListener("ZenWorkspacesUIUpdate", onWsUpdate);
     watchPrefs("zen.workspaces.active", onWsUpdate);
+    const singleToolbarObserver = new MutationObserver(() => {
+      closeZiaAddPopover();
+      installZiaAddButton();
+      setTimeout(installZiaAddButton, 120);
+    });
+    singleToolbarObserver.observe(root, { attributes: true, attributeFilter: ["zen-single-toolbar"] });
+    window.addEventListener("aftercustomization", installZiaAddButton);
     const onChatConfigChange = () => {
       for (const d of [...ZIA_CHAT_DOCS]) {
         teardownChatSession(d, false);
@@ -4948,6 +5033,10 @@
         window.removeEventListener("keydown", onWinKeyDown, true);
         window.removeEventListener("blur", onWinBlur);
         window.removeEventListener("ZenWorkspacesUIUpdate", onWsUpdate);
+        window.removeEventListener("aftercustomization", installZiaAddButton);
+        singleToolbarObserver.disconnect();
+        ziaAddUrlbarResizeObserver?.disconnect();
+        ziaAddUrlbarResizeObserver = null;
         ziaAddPopover?.remove();
         ZIA_CHAT_DOCS.clear();
       },
