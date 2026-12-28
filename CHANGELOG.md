@@ -4,6 +4,13 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.232] — 2026-12-28
+
+### Fixed
+- **Aligned both glass and standard Zen folders flush with sidebar tabs and `+ New Tab` (`src/css/06a-glass-folders.css`, `src/css/06b-folder-icon.css`, `src/css/06-folders-and-sidebar.css`):**
+  - Shifted expanded-sidebar `.tab-group-folder-icon` by `1.8px` (glass folders, removing duplicate custom-SVG `1.5px` shift in `06b-folder-icon.css`) and `2.8px` (standard non-glass Zen folders), and set expanded folder labels to `translate: 1.3px 0`.
+  - All sidebar icons (glass folders, standard folders, `+ New Tab`, and tabs) now share the exact `25.8px` center axis (`0.0px` delta), and all labels share the exact `42.3px` left edge (`0.0px` delta).
+
 ## [2.122.231] — 2026-12-28
 
 ### Removed

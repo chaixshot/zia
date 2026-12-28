@@ -3461,6 +3461,17 @@ zen-split-fake-tab {
   translate: 2.8px 0;
 }
 
+/* Line up standard (non-glass) Zen folders' icon and label flush with tabs and + New Tab */
+@media not -moz-pref("zia.folders.glass") {
+  :root[zen-sidebar-expanded="true"] :is(zen-folder, tab-group:not([split-view-group])) > .tab-group-label-container .tab-group-folder-icon {
+    translate: 2.8px 0;
+  }
+
+  :root[zen-sidebar-expanded="true"] :is(zen-folder, tab-group:not([split-view-group])) > .tab-group-label-container > label {
+    translate: 1.3px 0;
+  }
+}
+
 /* (Zen 1.24 moves the + over by 2px a side: measured above already, so without it) */
 :is(#tabs-newtab-button, #vertical-tabs-newtab-button) > .toolbarbutton-icon {
   margin-inline: 0 !important;
@@ -3845,8 +3856,10 @@ zen-split-fake-tab {
 
   :is(zen-folder, tab-group:not([split-view-group])) > .tab-group-label-container > label {
     font-size: var(--zia-text-size) !important;
-    /* in line with the tabs' names below (it started a point and a half left) */
-    translate: 1.5px 0;
+  }
+
+  :root[zen-sidebar-expanded="true"] :is(zen-folder, tab-group:not([split-view-group])) > .tab-group-label-container > label {
+    translate: 1.3px 0;
   }
 
   :is(zen-folder, tab-group:not([split-view-group])) > .tab-group-label-container .tab-group-folder-icon {
@@ -3880,6 +3893,10 @@ zen-split-fake-tab {
     & svg :is(.back, .front, .dots) {
       display: none !important;
     }
+  }
+
+  :root[zen-sidebar-expanded="true"] :is(zen-folder, tab-group:not([split-view-group])) > .tab-group-label-container .tab-group-folder-icon {
+    translate: 1.8px var(--zia-folder-icon-offset) !important;
   }
 
   :root[zen-sidebar-expanded="true"] zen-folder {
@@ -4322,11 +4339,8 @@ zen-split-fake-tab {
     }
   }
 
-  /* A folder's own icon (shown alone, not on the glass) sat a point and a half
-     left of the tabs' icons and the New Tab + below them: in line with them */
-  :is(zen-folder, tab-group:not([split-view-group])):not([zia-icon-on-folder]) > .tab-group-label-container .tab-group-folder-icon:has(.icon image:not([href=""])) > svg {
-    translate: 1.5px 0;
-  }
+  /* Folder icons (both glass .zia-fi and custom SVGs) are aligned on .tab-group-folder-icon
+     in 06a-glass-folders.css so custom SVGs don't double-shift. */
 
   /* closing eases home (kept plain, so the opening rules below win while open) */
   .zia-fi-fold > * {

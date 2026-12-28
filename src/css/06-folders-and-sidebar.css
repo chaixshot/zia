@@ -202,6 +202,17 @@
   translate: 2.8px 0;
 }
 
+/* Line up standard (non-glass) Zen folders' icon and label flush with tabs and + New Tab */
+@media not -moz-pref("zia.folders.glass") {
+  :root[zen-sidebar-expanded="true"] :is(zen-folder, tab-group:not([split-view-group])) > .tab-group-label-container .tab-group-folder-icon {
+    translate: 2.8px 0;
+  }
+
+  :root[zen-sidebar-expanded="true"] :is(zen-folder, tab-group:not([split-view-group])) > .tab-group-label-container > label {
+    translate: 1.3px 0;
+  }
+}
+
 /* (Zen 1.24 moves the + over by 2px a side: measured above already, so without it) */
 :is(#tabs-newtab-button, #vertical-tabs-newtab-button) > .toolbarbutton-icon {
   margin-inline: 0 !important;

@@ -57,11 +57,8 @@
     }
   }
 
-  /* A folder's own icon (shown alone, not on the glass) sat a point and a half
-     left of the tabs' icons and the New Tab + below them: in line with them */
-  :is(zen-folder, tab-group:not([split-view-group])):not([zia-icon-on-folder]) > .tab-group-label-container .tab-group-folder-icon:has(.icon image:not([href=""])) > svg {
-    translate: 1.5px 0;
-  }
+  /* Folder icons (both glass .zia-fi and custom SVGs) are aligned on .tab-group-folder-icon
+     in 06a-glass-folders.css so custom SVGs don't double-shift. */
 
   /* closing eases home (kept plain, so the opening rules below win while open) */
   .zia-fi-fold > * {
