@@ -4,6 +4,13 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.219] — 2026-12-28
+
+### Added
+- **`Extensions on the sidebar` context-menu toggle for multi-toolbar mode (`src/js/28d-extension-icons.js`, `src/js/11-split-panes.js`, `src/js/28m-liquid-glass.js`, `src/js/29-start.js`, `src/css/02-address-bar.css`, `src/css/23-light-spaces.css`, `src/css/27-liquid-glass.css`, `src/css/27b-glass-off.css`, `src/css/27c-essentials-active-style.css`):**
+  - Added a persistent checkbox item **`Extensions on the sidebar`** (`zia.extensions.sidebar`) to `#toolbar-context-menu` right under `Pin to Toolbar` when right-clicking any pinned extension in multi-toolbar mode (works both from the top bar and from the sidebar so you can toggle it either way).
+  - When enabled, moves pinned extensions into Zen's sidebar `#zen-overflow-extensions-list` row directly above Essentials with the exact same squircle pill layout, glass press, light-space styling, and hover glow as single-toolbar mode — keeping them in the sidebar during split view and restoring cleanly during Customize Toolbar or when toggled back off.
+
 ## [2.122.218] — 2026-12-28
 
 ### Added

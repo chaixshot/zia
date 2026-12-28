@@ -563,6 +563,8 @@
       ];
       if (docEl.getAttribute("zen-single-toolbar") === "true") {
         ids.push("urlbar", "zen-overflow-extensions-list");
+      } else if (docEl.getAttribute("zia-sidebar-extensions") === "true") {
+        ids.push("zen-overflow-extensions-list");
       }
       return ids.map((id) => document.getElementById(id)).filter(Boolean);
     };

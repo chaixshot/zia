@@ -1386,7 +1386,57 @@
   }
 }
 
-:root[zen-single-toolbar="true"]:not(#zia-none) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button {
+/* Multi-toolbar mode with "Extensions on the sidebar" enabled: show Zen's
+   #zen-overflow-extensions-list above essentials with the exact same grid layout
+   and pill proportions as single-toolbar mode. */
+:root[zia-sidebar-extensions="true"]:not([zen-single-toolbar="true"]) #zen-overflow-extensions-list:not(:empty) {
+  --uei-icon-size: 14px;
+  display: grid !important;
+  gap: var(--zen-space-8, 8px) !important;
+  padding: 2px var(--zen-toolbox-padding, 6px) 4px !important;
+  margin-bottom: 2px !important;
+  border-radius: calc(var(--border-radius-medium, 8px) - 4px) !important;
+  grid-template-columns: repeat(auto-fit, minmax(32px, 1fr)) !important;
+
+  & .unified-extensions-item {
+    flex: 1 1 0% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-width: 0 !important;
+  }
+
+  & .toolbarbutton-badge-stack {
+    margin: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    justify-content: center !important;
+    align-items: center !important;
+  }
+
+  & .unified-extensions-item-action-button {
+    appearance: none !important;
+    background-color: var(--zen-toolbar-element-bg);
+    height: var(--zen-size-26, 26px) !important;
+    width: 100% !important;
+    margin: 0 !important;
+    justify-content: center !important;
+    align-items: center !important;
+    overflow: visible !important;
+    padding: 0 !important;
+
+    & .toolbarbutton-badge {
+      transform: translate(4px, 2px);
+    }
+  }
+
+  & .unified-extensions-item-contents,
+  & .unified-extensions-item-menu-button,
+  & unified-extensions-item-messagebar-wrapper {
+    display: none !important;
+  }
+}
+
+:root:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button {
   position: relative !important;
   border-radius: min(calc(var(--zia-tab-radius) * var(--zia-squircle-grow)), 12.5px) !important;
   corner-shape: var(--zia-squircle) !important;
@@ -10873,7 +10923,7 @@ zen-folder .tab-reset-button {
      glass on, the glass's own light edge, as the dark spaces have */
   & .tabbrowser-tab[zen-essential]:not([visuallyselected]) > .tab-stack > .tab-background,
   &[zen-single-toolbar="true"]:not([popup-window], [zen-little-window]) #urlbar:not([breakout-extend], [zen-floating-urlbar="true"]) > .urlbar-background,
-  &[zen-single-toolbar="true"] #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button {
+  &:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button {
     box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.07) !important;
 
     @media -moz-pref("zia.glass") {
@@ -10883,7 +10933,7 @@ zen-folder .tab-reset-button {
 
   & .tabbrowser-tab[zen-essential]:not([visuallyselected]):hover > .tab-stack > .tab-background,
   &[zen-single-toolbar="true"]:not([popup-window], [zen-little-window]) #urlbar:not([breakout-extend], [zen-floating-urlbar="true"]):is(:hover, [focused]) > .urlbar-background,
-  &[zen-single-toolbar="true"] #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button:is(:hover, [open], [checked]) {
+  &:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button:is(:hover, [open], [checked]) {
     background: rgba(255, 255, 255, 0.72) !important;
   }
 
@@ -11203,7 +11253,7 @@ zen-folder .tab-reset-button {
       fill var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)) !important;
   }
 
-  :root[zen-single-toolbar="true"] #zen-overflow-extensions-list[zia-ws-theme-anim="true"] .unified-extensions-item-action-button {
+  :root:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]) #zen-overflow-extensions-list[zia-ws-theme-anim="true"] .unified-extensions-item-action-button {
     transition:
       background-color var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)),
       box-shadow var(--zia-ws-theme-ms, 340ms) var(--zia-ws-theme-ease, cubic-bezier(0.22, 1, 0.36, 1)),
@@ -12671,7 +12721,7 @@ zen-workspace-creation {
 /* The press light (not on Clear, whose icon is its background picture; on a
    Library section not yet chosen, its hover tile) */
 :root:not(#zia-none) .tabbrowser-tab[zen-essential][zia-glass-press] > .tab-stack > .tab-background,
-:root[zen-single-toolbar="true"]:not(#zia-none) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button[zia-glass-press],
+:root:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button[zia-glass-press],
 :root:not(#zia-none) zen-library [zia-glass-press]:is(.zen-library-filter-button, .zen-library-filter-done, .zen-library-filter-chip, .zia-library-rail):not(.zia-library-clear),
 :root:not(#zia-none) zen-library .zen-library-tab[zia-glass-press]::before {
   background-image: radial-gradient(circle 60px at var(--zia-press-x, 50%) var(--zia-press-y, 50%), var(--zia-press-light, transparent), 30%, var(--zia-press-wash, transparent)) !important;
@@ -12713,7 +12763,7 @@ zen-workspace-creation {
     --zia-sq-r: min(calc(var(--zia-essential-radius) * var(--zia-squircle-grow)), 17px);
   }
 
-  :root[zen-single-toolbar="true"] #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button {
+  :root:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button {
     --zia-sq-r: min(calc(var(--zia-tab-radius) * var(--zia-squircle-grow)), 12.5px);
   }
 
@@ -12727,7 +12777,7 @@ zen-workspace-creation {
     zen-library :is(.zen-library-filter-button, .zen-library-filter-done)
   )::after,
   :root[zen-single-toolbar="true"]:not(#zia-none, [popup-window], [zen-little-window]) #urlbar:not([breakout-extend], [zen-floating-urlbar="true"]) > .urlbar-background::after,
-  :root[zen-single-toolbar="true"]:not(#zia-none) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button::after {
+  :root:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button::after {
     --zia-sq-hole: calc(var(--zia-sq-r) - var(--zia-shine-width));
     content: "" !important;
     display: block !important;
@@ -12852,7 +12902,7 @@ zen-workspace-creation {
 
   :root:not(#zia-none):not(#zia-none-2):not(#zia-none-3) .tabbrowser-tab[zen-essential]:not([visuallyselected]) > .tab-stack > .tab-background,
   :root[zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3):not([popup-window], [zen-little-window]) #urlbar:not([breakout-extend], [zen-floating-urlbar="true"]) > .urlbar-background,
-  :root[zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button {
+  :root:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button {
     background: var(--zia-active-tab-bg) !important;
     box-shadow: none !important;
   }
@@ -12887,25 +12937,25 @@ zen-workspace-creation {
     --zia-sq-r: min(calc(var(--zia-essential-radius) * var(--zia-squircle-grow)), 17px);
   }
 
-  :root[zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button {
+  :root:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none):not(#zia-none-2) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button {
     --zia-sq-r: min(calc(var(--zia-tab-radius) * var(--zia-squircle-grow)), 12.5px);
   }
 
   :root:not(#zia-none):not(#zia-none-2) .tabbrowser-tab[zen-essential]:not([visuallyselected]):hover > .tab-stack > .tab-background,
   :root[zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not([popup-window], [zen-little-window]) #urlbar:not([breakout-extend], [zen-floating-urlbar="true"]):is(:hover, [focused]) > .urlbar-background,
-  :root[zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button:is(:hover, [open], [checked]) {
+  :root:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none):not(#zia-none-2) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button:is(:hover, [open], [checked]) {
     background: rgba(0, 0, 0, 0.18) !important;
   }
 
   :root[zia-light]:not(#zia-none):not(#zia-none-2) .tabbrowser-tab[zen-essential]:not([visuallyselected]):hover > .tab-stack > .tab-background,
   :root[zia-light][zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not([popup-window], [zen-little-window]) #urlbar:not([breakout-extend], [zen-floating-urlbar="true"]):is(:hover, [focused]) > .urlbar-background,
-  :root[zia-light][zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button:is(:hover, [open], [checked]) {
+  :root[zia-light]:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none):not(#zia-none-2) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button:is(:hover, [open], [checked]) {
     background: rgba(255, 255, 255, 0.88) !important;
   }
 
   :root:not(#zia-none):not(#zia-none-2) .tabbrowser-tab[zen-essential]:not([visuallyselected], [zia-split-tile]) > .tab-stack > .tab-background::after,
   :root[zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not([popup-window], [zen-little-window]) #urlbar:not([breakout-extend], [zen-floating-urlbar="true"]) > .urlbar-background::after,
-  :root[zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button::after {
+  :root:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none):not(#zia-none-2) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button::after {
     --zia-sq-hole: calc(var(--zia-sq-r) - var(--zia-shine-width));
     content: "" !important;
     display: block !important;
@@ -12931,33 +12981,33 @@ zen-workspace-creation {
 @media -moz-pref("zia.essentials.style", "workspace-pill") {
   :root:not(#zia-none):not(#zia-none-2):not(#zia-none-3) .tabbrowser-tab[zen-essential]:not([visuallyselected]) > .tab-stack > .tab-background,
   :root[zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3):not([popup-window], [zen-little-window]) #urlbar:not([breakout-extend], [zen-floating-urlbar="true"]) > .urlbar-background,
-  :root[zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button {
+  :root:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button {
     background: rgba(255, 255, 255, 0.12) !important;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08) !important;
   }
 
   :root:not(#zia-none):not(#zia-none-2):not(#zia-none-3) .tabbrowser-tab[zen-essential]:not([visuallyselected]):hover > .tab-stack > .tab-background,
   :root[zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3):not([popup-window], [zen-little-window]) #urlbar:not([breakout-extend], [zen-floating-urlbar="true"]):is(:hover, [focused]) > .urlbar-background,
-  :root[zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button:is(:hover, [open], [checked]) {
+  :root:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button:is(:hover, [open], [checked]) {
     background: rgba(255, 255, 255, 0.16) !important;
   }
 
   :root[zia-light]:not(#zia-none):not(#zia-none-2):not(#zia-none-3) .tabbrowser-tab[zen-essential]:not([visuallyselected]) > .tab-stack > .tab-background,
   :root[zia-light][zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3):not([popup-window], [zen-little-window]) #urlbar:not([breakout-extend], [zen-floating-urlbar="true"]) > .urlbar-background,
-  :root[zia-light][zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button {
+  :root[zia-light]:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button {
     background: rgba(0, 0, 0, 0.08) !important;
     box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08) !important;
   }
 
   :root[zia-light]:not(#zia-none):not(#zia-none-2):not(#zia-none-3) .tabbrowser-tab[zen-essential]:not([visuallyselected]):hover > .tab-stack > .tab-background,
   :root[zia-light][zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3):not([popup-window], [zen-little-window]) #urlbar:not([breakout-extend], [zen-floating-urlbar="true"]):is(:hover, [focused]) > .urlbar-background,
-  :root[zia-light][zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button:is(:hover, [open], [checked]) {
+  :root[zia-light]:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button:is(:hover, [open], [checked]) {
     background: rgba(0, 0, 0, 0.12) !important;
   }
 
   :root:not(#zia-none):not(#zia-none-2):not(#zia-none-3) .tabbrowser-tab[zen-essential]:not([visuallyselected], [zia-split-tile]) > .tab-stack > .tab-background::after,
   :root[zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3):not([popup-window], [zen-little-window]) #urlbar:not([breakout-extend], [zen-floating-urlbar="true"]) > .urlbar-background::after,
-  :root[zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button::after {
+  :root:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button::after {
     content: none !important;
     display: none !important;
   }
@@ -12966,33 +13016,33 @@ zen-workspace-creation {
 @media -moz-pref("zia.essentials.style", "workspace-pill-flat") {
   :root:not(#zia-none):not(#zia-none-2):not(#zia-none-3) .tabbrowser-tab[zen-essential]:not([visuallyselected]) > .tab-stack > .tab-background,
   :root[zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3):not([popup-window], [zen-little-window]) #urlbar:not([breakout-extend], [zen-floating-urlbar="true"]) > .urlbar-background,
-  :root[zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button {
+  :root:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button {
     background: rgba(255, 255, 255, 0.1) !important;
     box-shadow: none !important;
   }
 
   :root:not(#zia-none):not(#zia-none-2):not(#zia-none-3) .tabbrowser-tab[zen-essential]:not([visuallyselected]):hover > .tab-stack > .tab-background,
   :root[zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3):not([popup-window], [zen-little-window]) #urlbar:not([breakout-extend], [zen-floating-urlbar="true"]):is(:hover, [focused]) > .urlbar-background,
-  :root[zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button:is(:hover, [open], [checked]) {
+  :root:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button:is(:hover, [open], [checked]) {
     background: rgba(255, 255, 255, 0.15) !important;
   }
 
   :root[zia-light]:not(#zia-none):not(#zia-none-2):not(#zia-none-3) .tabbrowser-tab[zen-essential]:not([visuallyselected]) > .tab-stack > .tab-background,
   :root[zia-light][zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3):not([popup-window], [zen-little-window]) #urlbar:not([breakout-extend], [zen-floating-urlbar="true"]) > .urlbar-background,
-  :root[zia-light][zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button {
+  :root[zia-light]:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button {
     background: rgba(0, 0, 0, 0.1) !important;
     box-shadow: none !important;
   }
 
   :root[zia-light]:not(#zia-none):not(#zia-none-2):not(#zia-none-3) .tabbrowser-tab[zen-essential]:not([visuallyselected]):hover > .tab-stack > .tab-background,
   :root[zia-light][zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3):not([popup-window], [zen-little-window]) #urlbar:not([breakout-extend], [zen-floating-urlbar="true"]):is(:hover, [focused]) > .urlbar-background,
-  :root[zia-light][zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button:is(:hover, [open], [checked]) {
+  :root[zia-light]:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button:is(:hover, [open], [checked]) {
     background: rgba(0, 0, 0, 0.14) !important;
   }
 
   :root:not(#zia-none):not(#zia-none-2):not(#zia-none-3) .tabbrowser-tab[zen-essential]:not([visuallyselected], [zia-split-tile]) > .tab-stack > .tab-background::after,
   :root[zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3):not([popup-window], [zen-little-window]) #urlbar:not([breakout-extend], [zen-floating-urlbar="true"]) > .urlbar-background::after,
-  :root[zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button::after {
+  :root:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button::after {
     content: none !important;
     display: none !important;
   }
@@ -13027,7 +13077,7 @@ zen-workspace-creation {
       0 var(--zia-active-glow-reach) var(--zia-active-glow-blur) var(--zia-active-glow-spread) var(--zia-active-glow-color) !important;
   }
 
-  :root[zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) > .unified-extensions-item:is(:hover, :active, [open], :has(> .unified-extensions-item-action-button:is(:hover, :active, [open], [checked]))) {
+  :root:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) > .unified-extensions-item:is(:hover, :active, [open], :has(> .unified-extensions-item-action-button:is(:hover, :active, [open], [checked]))) {
     border-radius: min(calc(var(--zia-tab-radius) * var(--zia-squircle-grow)), 12.5px) !important;
     corner-shape: var(--zia-squircle) !important;
     box-shadow:
@@ -13037,7 +13087,7 @@ zen-workspace-creation {
   }
 
   :root[zia-light]:not(#zia-none):not(#zia-none-2):not(#zia-none-3) .tabbrowser-tab[zen-essential][visuallyselected] > .tab-stack::before,
-  :root[zia-light][zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) > .unified-extensions-item:is(:hover, :active, [open], :has(> .unified-extensions-item-action-button:is(:hover, :active, [open], [checked]))) {
+  :root[zia-light]:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) > .unified-extensions-item:is(:hover, :active, [open], :has(> .unified-extensions-item-action-button:is(:hover, :active, [open], [checked]))) {
     box-shadow:
       0 0 0 0.5px rgba(0, 0, 0, 0.06),
       0 1px 3px rgba(0, 0, 0, 0.08),
@@ -13046,7 +13096,7 @@ zen-workspace-creation {
 
   @media -moz-pref("zia.tabs.no-glow") {
     :root:not(#zia-none):not(#zia-none-2):not(#zia-none-3):not(#zia-none-4) .tabbrowser-tab[zen-essential][visuallyselected] > .tab-stack::before,
-    :root[zen-single-toolbar="true"]:not(#zia-none):not(#zia-none-2):not(#zia-none-3):not(#zia-none-4) #zen-overflow-extensions-list:not(:empty) > .unified-extensions-item:is(:hover, :active, [open], :has(> .unified-extensions-item-action-button:is(:hover, :active, [open], [checked]))) {
+    :root:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none):not(#zia-none-2):not(#zia-none-3):not(#zia-none-4) #zen-overflow-extensions-list:not(:empty) > .unified-extensions-item:is(:hover, :active, [open], :has(> .unified-extensions-item-action-button:is(:hover, :active, [open], [checked]))) {
       box-shadow: none !important;
     }
   }

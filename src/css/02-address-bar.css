@@ -822,7 +822,57 @@
   }
 }
 
-:root[zen-single-toolbar="true"]:not(#zia-none) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button {
+/* Multi-toolbar mode with "Extensions on the sidebar" enabled: show Zen's
+   #zen-overflow-extensions-list above essentials with the exact same grid layout
+   and pill proportions as single-toolbar mode. */
+:root[zia-sidebar-extensions="true"]:not([zen-single-toolbar="true"]) #zen-overflow-extensions-list:not(:empty) {
+  --uei-icon-size: 14px;
+  display: grid !important;
+  gap: var(--zen-space-8, 8px) !important;
+  padding: 2px var(--zen-toolbox-padding, 6px) 4px !important;
+  margin-bottom: 2px !important;
+  border-radius: calc(var(--border-radius-medium, 8px) - 4px) !important;
+  grid-template-columns: repeat(auto-fit, minmax(32px, 1fr)) !important;
+
+  & .unified-extensions-item {
+    flex: 1 1 0% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-width: 0 !important;
+  }
+
+  & .toolbarbutton-badge-stack {
+    margin: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    justify-content: center !important;
+    align-items: center !important;
+  }
+
+  & .unified-extensions-item-action-button {
+    appearance: none !important;
+    background-color: var(--zen-toolbar-element-bg);
+    height: var(--zen-size-26, 26px) !important;
+    width: 100% !important;
+    margin: 0 !important;
+    justify-content: center !important;
+    align-items: center !important;
+    overflow: visible !important;
+    padding: 0 !important;
+
+    & .toolbarbutton-badge {
+      transform: translate(4px, 2px);
+    }
+  }
+
+  & .unified-extensions-item-contents,
+  & .unified-extensions-item-menu-button,
+  & unified-extensions-item-messagebar-wrapper {
+    display: none !important;
+  }
+}
+
+:root:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button {
   position: relative !important;
   border-radius: min(calc(var(--zia-tab-radius) * var(--zia-squircle-grow)), 12.5px) !important;
   corner-shape: var(--zia-squircle) !important;

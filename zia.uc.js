@@ -13750,6 +13750,9 @@
   const extensionHomes = new Map();
 
   function placePaneExtensions(containers) {
+    if (root.getAttribute("zia-sidebar-extensions") === "true") {
+      return;
+    }
     const focused = focusedSplitContainer(containers);
     const slot = focused?.querySelector(".zia-pane-extensions");
     if (!slot) {
@@ -28517,6 +28520,197 @@
     }
   }
 
+  const SIDEBAR_EXT_PREF = "zia.extensions.sidebar";
+  let movedSidebarExts = [];
+  const sidebarExtHomes = new Map();
+  let sidebarExtCustomizing = false;
+  let sidebarExtSyncFrame = 0;
+
+  function sidebarExtensionsWanted() {
+    if (sidebarExtCustomizing || root.getAttribute("zen-single-toolbar") === "true") {
+      return false;
+    }
+    try {
+      return Services.prefs.getBoolPref(SIDEBAR_EXT_PREF, false);
+    } catch {
+      return false;
+    }
+  }
+
+  function restoreSidebarExtensions({ keepFlag = false } = {}) {
+    if (!keepFlag) {
+      root.removeAttribute("zia-sidebar-extensions");
+    }
+    const navTarget = document.getElementById("nav-bar-customization-target");
+    const fallbackAnchor =
+      document.getElementById("zia-add-pane-btn") ||
+      document.getElementById("unified-extensions-button") ||
+      null;
+    for (const node of [...movedSidebarExts].reverse()) {
+      if (!node?.isConnected) {
+        continue;
+      }
+      const home = sidebarExtHomes.get(node);
+      if (home?.parent?.isConnected) {
+        const next = home.next?.parentNode === home.parent ? home.next : null;
+        home.parent.insertBefore(node, next);
+      } else if (navTarget) {
+        const anchor = fallbackAnchor?.parentNode === navTarget ? fallbackAnchor : null;
+        navTarget.insertBefore(node, anchor);
+      }
+    }
+    movedSidebarExts = [];
+    sidebarExtHomes.clear();
+  }
+
+  function syncSidebarExtensions() {
+    sidebarExtSyncFrame = 0;
+    const list = document.getElementById("zen-overflow-extensions-list");
+    const navTarget = document.getElementById("nav-bar-customization-target");
+    if (!list || !navTarget) {
+      return;
+    }
+    if (!sidebarExtensionsWanted()) {
+      const had = movedSidebarExts.length > 0 || root.hasAttribute("zia-sidebar-extensions");
+      restoreSidebarExtensions();
+      if (had && !sidebarExtCustomizing && typeof schedulePanes === "function") {
+        schedulePanes();
+      }
+      return;
+    }
+
+    // Pull any extensions out of split-pane bars back into nav-bar first so all
+    // pinned extensions land in the sidebar in canonical toolbar order.
+    if (typeof restorePaneExtensions === "function") {
+      restorePaneExtensions();
+    }
+
+    // Prune any disconnected/unpinned nodes from tracking
+    movedSidebarExts = movedSidebarExts.filter((n) => {
+      if (n?.isConnected && n.parentNode === list) {
+        return true;
+      }
+      sidebarExtHomes.delete(n);
+      return false;
+    });
+
+    for (const node of navTarget.querySelectorAll(":scope > .unified-extensions-item")) {
+      if (!sidebarExtHomes.has(node)) {
+        sidebarExtHomes.set(node, { parent: node.parentNode, next: node.nextSibling });
+        movedSidebarExts.push(node);
+      }
+      node.setAttribute("context", "toolbar-context-menu");
+      if (node.parentNode !== list) {
+        list.appendChild(node);
+      }
+    }
+
+    root.setAttribute("zia-sidebar-extensions", "true");
+  }
+
+  function scheduleSidebarExtensionsSync() {
+    if (!sidebarExtSyncFrame) {
+      sidebarExtSyncFrame = requestAnimationFrame(syncSidebarExtensions);
+    }
+  }
+
+  function addSidebarExtensionsMenuItem() {
+    const menu = document.getElementById("toolbar-context-menu");
+    if (!menu || menu.querySelector("#zia-context-sidebar-extensions")) {
+      return;
+    }
+    const item = document.createXULElement("menuitem");
+    item.id = "zia-context-sidebar-extensions";
+    item.setAttribute("type", "checkbox");
+    item.setAttribute("label", "Extensions on the sidebar");
+    const pinItem = menu.querySelector("#toolbar-context-pin-to-toolbar");
+    if (pinItem?.nextSibling) {
+      menu.insertBefore(item, pinItem.nextSibling);
+    } else if (pinItem) {
+      menu.appendChild(item);
+    } else {
+      const tabsRight = menu.querySelector("#zen-toolbar-context-tabs-right");
+      if (tabsRight) {
+        menu.insertBefore(item, tabsRight);
+      } else {
+        menu.appendChild(item);
+      }
+    }
+
+    menu.addEventListener("popupshowing", (event) => {
+      if (event.target !== menu) {
+        return;
+      }
+      const isSingle = root.getAttribute("zen-single-toolbar") === "true";
+      const onExt = !!menu.triggerNode?.closest?.("[data-extensionid]");
+      const show = !isSingle && onExt;
+      item.hidden = !show;
+      if (show) {
+        let on = false;
+        try {
+          on = Services.prefs.getBoolPref(SIDEBAR_EXT_PREF, false);
+        } catch {}
+        item.setAttribute("checked", String(on));
+      }
+    });
+
+    item.addEventListener("command", () => {
+      let cur = false;
+      try {
+        cur = Services.prefs.getBoolPref(SIDEBAR_EXT_PREF, false);
+      } catch {}
+      Services.prefs.setBoolPref(SIDEBAR_EXT_PREF, !cur);
+    });
+  }
+
+  function watchSidebarExtensions() {
+    addSidebarExtensionsMenuItem();
+    watchPrefs([SIDEBAR_EXT_PREF], () => scheduleSidebarExtensionsSync());
+    new MutationObserver(() => {
+      if (root.getAttribute("zen-single-toolbar") === "true") {
+        // Yield cleanly to Zen's native single-toolbar management
+        root.removeAttribute("zia-sidebar-extensions");
+        movedSidebarExts = [];
+        sidebarExtHomes.clear();
+      } else {
+        setTimeout(scheduleSidebarExtensionsSync, 50);
+      }
+    }).observe(root, { attributes: true, attributeFilter: ["zen-single-toolbar"] });
+
+    window.addEventListener("beforecustomization", () => {
+      sidebarExtCustomizing = true;
+      restoreSidebarExtensions();
+    });
+    window.addEventListener("aftercustomization", () => {
+      sidebarExtCustomizing = false;
+      scheduleSidebarExtensionsSync();
+    });
+
+    const navTarget = document.getElementById("nav-bar-customization-target");
+    if (navTarget) {
+      new MutationObserver(() => {
+        if (sidebarExtensionsWanted()) {
+          scheduleSidebarExtensionsSync();
+        }
+      }).observe(navTarget, { childList: true });
+    }
+
+    try {
+      CustomizableUI.addListener({
+        onWidgetAdded: () => scheduleSidebarExtensionsSync(),
+        onWidgetRemoved: () => scheduleSidebarExtensionsSync(),
+        onWidgetMoved: () => scheduleSidebarExtensionsSync(),
+        onWidgetAfterDOMChange: () => scheduleSidebarExtensionsSync(),
+      });
+    } catch (err) {
+      noteError("sidebar extensions: listen", err);
+    }
+
+    scheduleSidebarExtensionsSync();
+    setTimeout(scheduleSidebarExtensionsSync, 800);
+    setTimeout(scheduleSidebarExtensionsSync, 2500);
+  }
+
   function watchExtensionIcons() {
     try {
       pointAtExtIcons();
@@ -28525,6 +28719,11 @@
     }
     applyExtIcons();
     addExtIconMenus();
+    try {
+      watchSidebarExtensions();
+    } catch (err) {
+      noteError("sidebar extensions: watch", err);
+    }
     try {
       addOwnIconMenus();
     } catch (err) {
@@ -32591,8 +32790,8 @@
     const PRESSABLE = [
       // (essentials, not the plain tabs, which have no glass)
       [".tabbrowser-tab[zen-essential]", (hit) => hit, (owner) => owner.querySelector(":scope > .tab-stack > .tab-background")],
-      // (in single-toolbar mode, the pinned extension tiles right under the URL bar)
-      [":root[zen-single-toolbar='true'] #zen-overflow-extensions-list .unified-extensions-item-action-button", (hit) => hit, (owner) => owner],
+      // (in single-toolbar mode or multi-toolbar sidebar-extensions mode, the pinned extension tiles above essentials)
+      [":root:is([zen-single-toolbar='true'], [zia-sidebar-extensions='true']) #zen-overflow-extensions-list .unified-extensions-item-action-button", (hit) => hit, (owner) => owner],
       // (not Clear, whose icon is its background picture)
       ["zen-library :is(.zen-library-filter-button, .zen-library-filter-done, .zen-library-filter-chip):not(.zia-library-clear)", (hit) => hit, (owner) => owner],
       // (the chosen Library section lights the tile that slides behind it,
@@ -42697,6 +42896,8 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
       ];
       if (docEl.getAttribute("zen-single-toolbar") === "true") {
         ids.push("urlbar", "zen-overflow-extensions-list");
+      } else if (docEl.getAttribute("zia-sidebar-extensions") === "true") {
+        ids.push("zen-overflow-extensions-list");
       }
       return ids.map((id) => document.getElementById(id)).filter(Boolean);
     };

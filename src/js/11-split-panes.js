@@ -2324,6 +2324,9 @@
   const extensionHomes = new Map();
 
   function placePaneExtensions(containers) {
+    if (root.getAttribute("zia-sidebar-extensions") === "true") {
+      return;
+    }
     const focused = focusedSplitContainer(containers);
     const slot = focused?.querySelector(".zia-pane-extensions");
     if (!slot) {
