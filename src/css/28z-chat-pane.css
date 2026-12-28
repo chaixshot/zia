@@ -44,9 +44,9 @@
   }
 }
 
-/* Single-toolbar mode: compact '+' icon button tucked inside the trailing right
-   edge of the sidebar URL bar (hides while typing in the expanded URL bar or
-   when the sidebar is collapsed). */
+/* Single-toolbar mode: compact '+' circle tucked inside the trailing right
+   edge of the sidebar URL bar; expands smoothly into [+ Add] on hover or while
+   the Add popover is open (hides while typing or when sidebar is collapsed). */
 :root[zen-single-toolbar="true"]:not([zen-little-window="true"]):not([inDOMFullscreen="true"]):not([popup-window]) {
   & #nav-bar,
   & #nav-bar-customization-target {
@@ -80,16 +80,25 @@
   & #zia-add-pane-btn {
     position: relative;
     z-index: 2;
-    width: 20px;
-    height: 20px;
+    box-sizing: border-box;
+    width: auto;
     min-width: 20px;
-    padding: 0;
+    height: 20px;
+    padding: 0 4px;
     margin-inline: 3px 3px;
     gap: 0;
     border-radius: 999px;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: 11px;
+    transition:
+      padding 200ms cubic-bezier(0.22, 1, 0.36, 1),
+      gap 200ms cubic-bezier(0.22, 1, 0.36, 1),
+      filter 140ms ease,
+      transform 140ms cubic-bezier(0.22, 1.12, 0.36, 1),
+      background-color 220ms ease;
 
-    & .zia-add-split-icon,
-    & .zia-add-pane-label {
+    & .zia-add-split-icon {
       display: none;
     }
 
@@ -97,6 +106,31 @@
       display: block;
       width: 12px;
       height: 12px;
+      flex: none;
+    }
+
+    & .zia-add-pane-label {
+      display: inline-block;
+      max-width: 0;
+      opacity: 0;
+      overflow: hidden;
+      transform: translateX(3px);
+      transition:
+        max-width 200ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 150ms ease,
+        transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    &:is(:hover, :focus-visible, [aria-expanded="true"]) {
+      padding: 0 7px 0 5px;
+      gap: 3px;
+
+      & .zia-add-pane-label {
+        max-width: 28px;
+        opacity: 1;
+        transform: translateX(0);
+        transition-delay: 20ms;
+      }
     }
   }
 

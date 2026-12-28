@@ -4,6 +4,13 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.224] — 2026-12-28
+
+### Changed
+- **Hover-to-expand `[+ Add]` animation in single-toolbar mode (`src/css/28z-chat-pane.css`):**
+  - The compact `20×20` circular `+` button inside the single-toolbar URL bar now expands smoothly leftward into a `[+ Add]` pill when hovered, keyboard-focused, or while the Add popover is open, sliding the `Add` label into view with zero right-edge jitter.
+  - Multi-toolbar mode keeps its full `[◫ Add]` pill in `#nav-bar` unchanged.
+
 ## [2.122.223] — 2026-12-28
 
 ### Changed
