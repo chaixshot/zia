@@ -13442,33 +13442,46 @@
           const tab = tabOf();
           if (isEssPeekPane()) {
             if (typeof closeEssentialPeek === "function") {
-              closeEssentialPeek();
-            }
-            if (tab?.isConnected && !tab.closing) {
+              closeEssentialPeek(true, {
+                direction: "expand-peek",
+                onBeforeFinalize: () => {
+                  if (tab?.isConnected && !tab.closing) {
+                    gBrowser.selectedTab = tab;
+                  }
+                },
+              });
+            } else if (tab?.isConnected && !tab.closing) {
               gBrowser.selectedTab = tab;
             }
             return;
           }
           if (isEssPeekOnly()) {
             if (typeof closeEssentialPeek === "function") {
-              closeEssentialPeek();
+              closeEssentialPeek(true);
             }
             return;
           }
           if (!tab) {
             return;
           }
-          try {
-            animateSidebarUnsplit(tab, () => {
-              if (typeof window.gZenViewSplitter?.removeTabFromGroup === "function") {
-                window.gZenViewSplitter.removeTabFromGroup(tab, undefined, { forUnsplit: true });
-              } else {
-                selectPane();
-                window.gZenViewSplitter?.unsplitCurrentView?.();
-              }
-            });
-          } catch (err) {
-            noteError("split panes: unsplit", err);
+          const runUnsplit = () => {
+            try {
+              animateSidebarUnsplit(tab, () => {
+                if (typeof window.gZenViewSplitter?.removeTabFromGroup === "function") {
+                  window.gZenViewSplitter.removeTabFromGroup(tab, undefined, { forUnsplit: true });
+                } else {
+                  selectPane();
+                  window.gZenViewSplitter?.unsplitCurrentView?.();
+                }
+              });
+            } catch (err) {
+              noteError("split panes: unsplit", err);
+            }
+          };
+          if (typeof animateSplitPaneCollapse === "function") {
+            animateSplitPaneCollapse(tab, runUnsplit);
+          } else {
+            runUnsplit();
           }
         },
         unsplitSvg
@@ -13480,12 +13493,15 @@
       paneButton("close", "Close", () => {
         if (isEssPeekPane()) {
           if (typeof closeEssentialPeek === "function") {
-            closeEssentialPeek();
+            closeEssentialPeek(true);
           }
           return;
         }
         const tab = tabOf();
         if (tab && !tab.closing) {
+          if (typeof closeSplitTabAnimated === "function" && closeSplitTabAnimated(tab)) {
+            return;
+          }
           gBrowser.removeTab(tab);
         }
       })
@@ -39874,6 +39890,206 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     activeChatExpandRaf = requestAnimationFrame(tick);
   }
 
+  let activeSplitCollapse = null;
+
+  function findSplitParentForTab(node, targetTab) {
+    if (!node?.children?.length) {
+      return null;
+    }
+    for (let i = 0; i < node.children.length; i++) {
+      const child = node.children[i];
+      if (child?.tab === targetTab) {
+        return { parentNode: node, childIndex: i };
+      }
+      const nested = findSplitParentForTab(child, targetTab);
+      if (nested) {
+        return nested;
+      }
+    }
+    return null;
+  }
+
+  function animateSplitPaneCollapse(tab, onCommit) {
+    if (!tab || tab.closing || !tab.isConnected) {
+      onCommit?.();
+      return false;
+    }
+    if (activeChatExpandRaf) {
+      cancelAnimationFrame(activeChatExpandRaf);
+      activeChatExpandRaf = 0;
+    }
+    if (activeSplitCollapse) {
+      if (activeSplitCollapse.tab === tab) {
+        return true;
+      }
+      activeSplitCollapse.finish(true);
+    }
+
+    const reduced = !!window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    const splitter = window.gZenViewSplitter;
+    const viewData = splitter && splitter.currentView >= 0 ? splitter._data?.[splitter.currentView] : null;
+    const tree = viewData?.layoutTree;
+    const found = !reduced && tree ? findSplitParentForTab(tree, tab) : null;
+    const container = tab.linkedBrowser?.closest?.(".browserSidebarContainer") || null;
+
+    if (
+      reduced ||
+      !splitter ||
+      !found ||
+      found.parentNode.children.length < 2 ||
+      !container?.isConnected ||
+      typeof splitter.applyGridLayout !== "function"
+    ) {
+      onCommit?.();
+      return false;
+    }
+
+    const { parentNode, childIndex } = found;
+    const children = parentNode.children;
+    const originalSizes = children.map((c) => Number(c.sizeInParent) || 100 / children.length);
+    const startClosing = originalSizes[childIndex];
+    const siblingSum = Math.max(
+      1,
+      originalSizes.reduce((sum, sz, idx) => (idx === childIndex ? sum : sum + sz), 0)
+    );
+    const isColumn = parentNode.direction === "column";
+    const edge = childIndex === 0 ? "start" : "end";
+    const paneRect = container.getBoundingClientRect();
+    const lockPx = Math.max(120, Math.round(isColumn ? paneRect.height : paneRect.width));
+    const panel = splitter.tabBrowserPanel;
+
+    panel?.setAttribute("zen-split-resizing", "true");
+    container.setAttribute("zia-pane-collapsing", "true");
+    container.setAttribute("zia-pane-collapse-axis", isColumn ? "column" : "row");
+    container.setAttribute("zia-pane-collapse-edge", edge);
+    container.style.setProperty("--zia-pane-collapse-size", `${lockPx}px`);
+
+    const DURATION_MS = 240;
+    const t0 = performance.now();
+    const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+    let done = false;
+
+    const state = {
+      tab,
+      raf: 0,
+      finish(runCommit = true) {
+        if (done) {
+          return;
+        }
+        done = true;
+        if (state.raf) {
+          cancelAnimationFrame(state.raf);
+          state.raf = 0;
+        }
+        if (activeSplitCollapse === state) {
+          activeSplitCollapse = null;
+        }
+        container.removeAttribute("zia-pane-collapsing");
+        container.removeAttribute("zia-pane-collapse-axis");
+        container.removeAttribute("zia-pane-collapse-edge");
+        container.style.removeProperty("--zia-pane-collapse-size");
+        container.style.removeProperty("opacity");
+        panel?.removeAttribute("zen-split-resizing");
+
+        if (runCommit) {
+          try {
+            onCommit?.();
+          } catch (err) {
+            noteError("split panes: animated close commit", err);
+          }
+          // If commit was cancelled (e.g. beforeunload prompt dismissed), restore layout sizes cleanly
+          if (
+            tab.isConnected &&
+            !tab.closing &&
+            splitter.currentView >= 0 &&
+            splitter._data?.[splitter.currentView]?.layoutTree === tree &&
+            parentNode.children.length === originalSizes.length &&
+            parentNode.children[childIndex]?.tab === tab
+          ) {
+            for (let i = 0; i < originalSizes.length; i++) {
+              parentNode.children[i].sizeInParent = originalSizes[i];
+            }
+            try {
+              splitter.applyGridLayout(tree);
+            } catch {}
+          }
+        }
+        if (typeof scheduleRefreshPanes === "function") {
+          scheduleRefreshPanes();
+        } else if (typeof schedulePanes === "function") {
+          schedulePanes();
+        }
+      },
+    };
+    activeSplitCollapse = state;
+
+    const tick = (now) => {
+      if (done || activeSplitCollapse !== state) {
+        return;
+      }
+      if (!tab.isConnected || tab.closing || !container.isConnected) {
+        state.finish(false);
+        return;
+      }
+      const raw = Math.min(1, (now - t0) / DURATION_MS);
+      const e = easeOut(raw);
+      const curClosing = startClosing + (0.4 - startClosing) * e;
+      const curSiblings = 100 - curClosing;
+      for (let i = 0; i < children.length; i++) {
+        children[i].sizeInParent =
+          i === childIndex ? curClosing : (originalSizes[i] / siblingSum) * curSiblings;
+      }
+      container.style.opacity = String(Math.max(0, 1 - Math.pow(raw, 1.35)).toFixed(3));
+      try {
+        splitter.applyGridLayout(tree);
+      } catch {
+        state.finish(true);
+        return;
+      }
+      if (raw < 1) {
+        state.raf = requestAnimationFrame(tick);
+      } else {
+        state.finish(true);
+      }
+    };
+
+    state.raf = requestAnimationFrame(tick);
+    return true;
+  }
+
+  function closeSplitTabAnimated(tab) {
+    if (!tab || tab.closing || !tab.isConnected) {
+      return false;
+    }
+    if (activeEssentialPeek && activeEssentialPeek.ownerTab === tab) {
+      const essTab = activeEssentialPeek.tab;
+      closeEssentialPeek(true, {
+        direction: "expand-peek",
+        onBeforeFinalize: () => {
+          if (essTab?.isConnected && !essTab.closing) {
+            gBrowser.selectedTab = essTab;
+          }
+        },
+        onFinish: () => {
+          if (tab.isConnected && !tab.closing) {
+            gBrowser.removeTab(tab);
+          }
+        },
+      });
+      return true;
+    }
+    const splitter = window.gZenViewSplitter;
+    const viewData = splitter && splitter.currentView >= 0 ? splitter._data?.[splitter.currentView] : null;
+    if (viewData?.tabs?.includes(tab) && viewData.tabs.length >= 2) {
+      return animateSplitPaneCollapse(tab, () => {
+        if (tab.isConnected && !tab.closing) {
+          gBrowser.removeTab(tab);
+        }
+      });
+    }
+    return false;
+  }
+
   function openZiaChatSplit(initialPrompt = "", initialImage = null) {
     const currentTab = gBrowser.selectedTab;
     const userContextId = Number(currentTab?.getAttribute("usercontextid")) || 0;
@@ -40885,20 +41101,26 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     }
   }
 
-  function closeEssentialPeek(animate = false) {
-    const cur = activeEssentialPeek;
-    if (!cur) {
+  function finalizeEssentialPeekClose(cur) {
+    if (!cur || cur.finalized) {
       return;
     }
+    cur.finalized = true;
     if (cur.animRaf) {
       cancelAnimationFrame(cur.animRaf);
       cur.animRaf = 0;
     }
+    if (cur.closeRaf) {
+      cancelAnimationFrame(cur.closeRaf);
+      cur.closeRaf = 0;
+    }
     try {
       cur.stopResize?.();
     } catch {}
-    activeEssentialPeek = null;
-    ziaEssentialPeekFocused = false;
+    if (activeEssentialPeek === cur) {
+      activeEssentialPeek = null;
+      ziaEssentialPeekFocused = false;
+    }
 
     const tp = gBrowser?.tabpanels;
     try {
@@ -40906,21 +41128,30 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
         tp.removeEventListener("mousedown", cur.onPanelsMouseDown, true);
       }
       cur.splitter?.remove();
+      for (const el of [cur.container, cur.closingTarget]) {
+        if (!el) continue;
+        el.removeAttribute("zia-pane-collapsing");
+        el.removeAttribute("zia-pane-collapse-axis");
+        el.removeAttribute("zia-pane-collapse-edge");
+        el.style?.removeProperty("--zia-pane-collapse-size");
+        el.style?.removeProperty("opacity");
+      }
       cur.container?.removeAttribute("data-zia-ess-peek-pane");
       cur.container?.removeAttribute("data-zia-ess-peek-active");
-      cur.container?.style?.removeProperty("opacity");
       const tb = document.getElementById("tabbrowser-tabbox");
       if (tb) {
         tb.removeAttribute("data-zia-ess-peek");
         tb.removeAttribute("data-zia-ess-peek-side");
         tb.removeAttribute("data-zia-ess-peek-resizing");
         tb.style.removeProperty("--zia-ess-peek-w");
+        tb.style.removeProperty("--zia-ess-peek-gap");
       }
       if (tp) {
         tp.removeAttribute("data-zia-ess-peek");
         tp.removeAttribute("data-zia-ess-peek-side");
         tp.removeAttribute("data-zia-ess-peek-resizing");
         tp.style.removeProperty("--zia-ess-peek-w");
+        tp.style.removeProperty("--zia-ess-peek-gap");
         for (const c of tp.querySelectorAll(":scope > .browserSidebarContainer[data-zia-ess-peek-active]")) {
           c.removeAttribute("data-zia-ess-peek-active");
         }
@@ -40948,6 +41179,122 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
         renderZiaAddEssentialsView();
       }
     }
+  }
+
+  function closeEssentialPeek(animate = false, opts = null) {
+    const cur = activeEssentialPeek;
+    if (!cur) {
+      return;
+    }
+    const reduced = !!window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (!animate || reduced) {
+      const pendingBefore = cur.onBeforeFinalize;
+      const pendingFinish = cur.onCloseFinish;
+      cur.onBeforeFinalize = null;
+      cur.onCloseFinish = null;
+      try {
+        (opts?.onBeforeFinalize || pendingBefore)?.();
+      } catch (err) {
+        noteError("essential peek: before-finalize callback", err);
+      }
+      finalizeEssentialPeekClose(cur);
+      try {
+        (opts?.onFinish || pendingFinish)?.();
+      } catch (err) {
+        noteError("essential peek: close callback", err);
+      }
+      return;
+    }
+    if (cur.closeRaf) {
+      return;
+    }
+    if (cur.animRaf) {
+      cancelAnimationFrame(cur.animRaf);
+      cur.animRaf = 0;
+    }
+    try {
+      cur.stopResize?.();
+    } catch {}
+
+    const tp = gBrowser?.tabpanels;
+    const tb = document.getElementById("tabbrowser-tabbox");
+    const expandPeek = opts?.direction === "expand-peek";
+    const baseContainer =
+      tp?.querySelector?.(':scope > .browserSidebarContainer.deck-selected:not([data-zia-ess-peek-pane="true"])') ||
+      null;
+    const targetContainer = expandPeek ? baseContainer : cur.container;
+
+    if (!tp || !targetContainer?.isConnected) {
+      finalizeEssentialPeekClose(cur);
+      try {
+        opts?.onFinish?.();
+      } catch {}
+      return;
+    }
+
+    cur.closingTarget = targetContainer;
+    cur.onBeforeFinalize = opts?.onBeforeFinalize || null;
+    cur.onCloseFinish = opts?.onFinish || null;
+
+    const startRatio = Math.max(0.05, Math.min(0.95, Number(cur.ratio) || ziaEssentialPeekRatio || 0.38));
+    const endRatio = expandPeek ? 0.996 : 0.004;
+    const startGap = parseFloat(getComputedStyle(root).getPropertyValue("--zia-card-gap")) || 6;
+    const isLeftPeek = ziaEssentialPeekSide === "left";
+    const collapseEdge = expandPeek ? (isLeftPeek ? "end" : "start") : isLeftPeek ? "start" : "end";
+    const lockPx = Math.max(120, Math.round(targetContainer.getBoundingClientRect().width));
+
+    if (cur.splitter) {
+      cur.splitter.style.opacity = "0";
+      cur.splitter.style.pointerEvents = "none";
+    }
+    tp.setAttribute("data-zia-ess-peek-resizing", "true");
+    tb?.setAttribute("data-zia-ess-peek-resizing", "true");
+    targetContainer.setAttribute("zia-pane-collapsing", "true");
+    targetContainer.setAttribute("zia-pane-collapse-axis", "row");
+    targetContainer.setAttribute("zia-pane-collapse-edge", collapseEdge);
+    targetContainer.style.setProperty("--zia-pane-collapse-size", `${lockPx}px`);
+
+    const DURATION_MS = 240;
+    const t0 = performance.now();
+    const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+
+    const tick = (now) => {
+      if (activeEssentialPeek !== cur || cur.finalized) {
+        return;
+      }
+      const raw = Math.min(1, (now - t0) / DURATION_MS);
+      const e = easeOut(raw);
+      const curRatio = startRatio + (endRatio - startRatio) * e;
+      const curPct = `${(curRatio * 100).toFixed(2)}%`;
+      const curGap = `${(startGap * (1 - e)).toFixed(2)}px`;
+      tp.style.setProperty("--zia-ess-peek-w", curPct);
+      tb?.style.setProperty("--zia-ess-peek-w", curPct);
+      tp.style.setProperty("--zia-ess-peek-gap", curGap);
+      tb?.style.setProperty("--zia-ess-peek-gap", curGap);
+      targetContainer.style.opacity = String(Math.max(0, 1 - Math.pow(raw, 1.35)).toFixed(3));
+      if (raw < 1) {
+        cur.closeRaf = requestAnimationFrame(tick);
+      } else {
+        cur.closeRaf = 0;
+        const beforeCb = cur.onBeforeFinalize;
+        const cb = cur.onCloseFinish;
+        cur.onBeforeFinalize = null;
+        cur.onCloseFinish = null;
+        try {
+          beforeCb?.();
+        } catch (err) {
+          noteError("essential peek: before-finalize callback", err);
+        }
+        finalizeEssentialPeekClose(cur);
+        try {
+          cb?.();
+        } catch (err) {
+          noteError("essential peek: close callback", err);
+        }
+      }
+    };
+
+    cur.closeRaf = requestAnimationFrame(tick);
   }
 
   function wakePendingEssentialTab(essTab) {
@@ -42332,7 +42679,39 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
       event.stopPropagation();
       onToolbarSnipToggle();
     };
+    const onTabCloseButtonClick = (event) => {
+      if (event.button !== 0 || root.hasAttribute("customizing")) {
+        return;
+      }
+      const closeBtn = event.target?.closest?.(".tab-close-button");
+      if (!closeBtn) {
+        return;
+      }
+      const tab = closeBtn.closest("tab.tabbrowser-tab");
+      if (tab && closeSplitTabAnimated(tab)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    if (
+      window.BrowserCommands &&
+      typeof window.BrowserCommands.closeTabOrWindow === "function" &&
+      !window.BrowserCommands.__ziaCloseWrapped
+    ) {
+      window.BrowserCommands.__ziaCloseWrapped = true;
+      const origCloseTabOrWindow = window.BrowserCommands.closeTabOrWindow.bind(window.BrowserCommands);
+      window.BrowserCommands.closeTabOrWindow = function (event) {
+        if (!root.hasAttribute("customizing")) {
+          const selected = gBrowser?.selectedTab;
+          if (selected && closeSplitTabAnimated(selected)) {
+            return;
+          }
+        }
+        return origCloseTabOrWindow(event);
+      };
+    }
     document.addEventListener("command", onToolbarSnipCommand, true);
+    gBrowser.tabContainer.addEventListener("click", onTabCloseButtonClick, true);
     document.addEventListener("Zia:ToggleToolbarSnip", onToolbarSnipToggle);
     document.addEventListener("mousedown", onDocMouseDown, true);
     window.addEventListener("keydown", onWinKeyDown, true);
@@ -42385,6 +42764,7 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
       "unload",
       () => {
         closeEssentialPeek();
+        activeSplitCollapse?.finish?.(false);
         for (const [id, entry] of [...ZIA_NEWTAB_CHAT_HANDOFFS]) {
           ZIA_NEWTAB_CHAT_HANDOFFS.delete(id);
           disposeNewTabHandoffEntry(entry, true);
@@ -42396,6 +42776,7 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
         gBrowser.tabContainer.removeEventListener("TabClose", onContextChange);
         gBrowser.tabContainer.removeEventListener("TabAttrModified", onContextChange);
         document.removeEventListener("command", onToolbarSnipCommand, true);
+        gBrowser.tabContainer.removeEventListener("click", onTabCloseButtonClick, true);
         document.removeEventListener("Zia:ToggleToolbarSnip", onToolbarSnipToggle);
         document.removeEventListener("mousedown", onDocMouseDown, true);
         window.removeEventListener("keydown", onWinKeyDown, true);

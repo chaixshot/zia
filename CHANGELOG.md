@@ -4,6 +4,14 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.225] — 2026-12-28
+
+### Added
+- **Reverse slide/collapse animation when closing or unsplitting split views (`src/js/28z-chat-pane.js`, `src/js/11-split-panes.js`, `src/css/28z-chat-pane.css`):**
+  - Added `animateSplitPaneCollapse()` and `closeSplitTabAnimated()` so closing (`×` on the pane bar, `×` on the sidebar tab, or `Ctrl+W`) or separating (`—` unsplit) a split pane smoothly slides and fades the leaving pane back into its edge (`240ms` cubic ease-out, locking internal content width/height so the page never squishes or reflows) while the remaining pane expands seamlessly to full width.
+  - Wired the same reverse collapse animation into `closeEssentialPeek(true)` (smoothly collapsing `--zia-ess-peek-w` and `--zia-ess-peek-gap`, plus reverse `expand-peek` when closing a Chat/Webpage paired with an Essential tab or expanding a peeked Essential tab to full screen).
+  - Respects `prefers-reduced-motion: reduce`, cancels cleanly if interrupted mid-flight, and restores split layout sizes automatically if closing is cancelled by a `beforeunload` prompt.
+
 ## [2.122.224] — 2026-12-28
 
 ### Changed

@@ -2016,33 +2016,46 @@
           const tab = tabOf();
           if (isEssPeekPane()) {
             if (typeof closeEssentialPeek === "function") {
-              closeEssentialPeek();
-            }
-            if (tab?.isConnected && !tab.closing) {
+              closeEssentialPeek(true, {
+                direction: "expand-peek",
+                onBeforeFinalize: () => {
+                  if (tab?.isConnected && !tab.closing) {
+                    gBrowser.selectedTab = tab;
+                  }
+                },
+              });
+            } else if (tab?.isConnected && !tab.closing) {
               gBrowser.selectedTab = tab;
             }
             return;
           }
           if (isEssPeekOnly()) {
             if (typeof closeEssentialPeek === "function") {
-              closeEssentialPeek();
+              closeEssentialPeek(true);
             }
             return;
           }
           if (!tab) {
             return;
           }
-          try {
-            animateSidebarUnsplit(tab, () => {
-              if (typeof window.gZenViewSplitter?.removeTabFromGroup === "function") {
-                window.gZenViewSplitter.removeTabFromGroup(tab, undefined, { forUnsplit: true });
-              } else {
-                selectPane();
-                window.gZenViewSplitter?.unsplitCurrentView?.();
-              }
-            });
-          } catch (err) {
-            noteError("split panes: unsplit", err);
+          const runUnsplit = () => {
+            try {
+              animateSidebarUnsplit(tab, () => {
+                if (typeof window.gZenViewSplitter?.removeTabFromGroup === "function") {
+                  window.gZenViewSplitter.removeTabFromGroup(tab, undefined, { forUnsplit: true });
+                } else {
+                  selectPane();
+                  window.gZenViewSplitter?.unsplitCurrentView?.();
+                }
+              });
+            } catch (err) {
+              noteError("split panes: unsplit", err);
+            }
+          };
+          if (typeof animateSplitPaneCollapse === "function") {
+            animateSplitPaneCollapse(tab, runUnsplit);
+          } else {
+            runUnsplit();
           }
         },
         unsplitSvg
@@ -2054,12 +2067,15 @@
       paneButton("close", "Close", () => {
         if (isEssPeekPane()) {
           if (typeof closeEssentialPeek === "function") {
-            closeEssentialPeek();
+            closeEssentialPeek(true);
           }
           return;
         }
         const tab = tabOf();
         if (tab && !tab.closing) {
+          if (typeof closeSplitTabAnimated === "function" && closeSplitTabAnimated(tab)) {
+            return;
+          }
           gBrowser.removeTab(tab);
         }
       })

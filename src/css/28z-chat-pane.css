@@ -656,7 +656,7 @@
   border-radius: var(--zia-card-radius, 12px) !important;
 
   & > .browserSidebarContainer.deck-selected:not([data-zia-ess-peek-pane="true"]) {
-    inset: 0 calc(var(--zia-ess-peek-w, 38%) + var(--zia-card-gap, 6px)) 0 0 !important;
+    inset: 0 calc(var(--zia-ess-peek-w, 38%) + var(--zia-ess-peek-gap, var(--zia-card-gap, 6px))) 0 0 !important;
     border-radius: var(--zia-card-radius, 12px) !important;
     corner-shape: round !important;
     clip-path: none !important;
@@ -700,7 +700,7 @@
   }
 
   &[data-zia-ess-peek-side="left"] > .browserSidebarContainer.deck-selected:not([data-zia-ess-peek-pane="true"]) {
-    inset: 0 0 0 calc(var(--zia-ess-peek-w, 38%) + var(--zia-card-gap, 6px)) !important;
+    inset: 0 0 0 calc(var(--zia-ess-peek-w, 38%) + var(--zia-ess-peek-gap, var(--zia-card-gap, 6px))) !important;
   }
 }
 
@@ -1226,6 +1226,29 @@
 
   & > .browserContainer > .zia-pane-bar {
     min-width: var(--zia-chat-expand-w, 0px) !important;
+  }
+}
+
+/* Smooth Dia-style reverse slide/collapse when closing or unsplitting a split pane */
+.browserSidebarContainer[zia-pane-collapsing="true"] {
+  overflow: hidden !important;
+  pointer-events: none !important;
+
+  & > .browserContainer {
+    overflow: hidden !important;
+  }
+
+  &[zia-pane-collapse-edge="start"] > .browserContainer {
+    align-items: flex-end !important;
+  }
+
+  &[zia-pane-collapse-axis="row"] > .browserContainer > .browserStack,
+  &[zia-pane-collapse-axis="row"] > .browserContainer > .zia-pane-bar {
+    min-width: var(--zia-pane-collapse-size, 0px) !important;
+  }
+
+  &[zia-pane-collapse-axis="column"] > .browserContainer > .browserStack {
+    min-height: var(--zia-pane-collapse-size, 0px) !important;
   }
 }
 
