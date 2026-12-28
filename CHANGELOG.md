@@ -4,6 +4,12 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.228] — 2026-12-28
+
+### Fixed
+- **Aligned `+ New Tab` and `Recents` flush with sidebar tab icons and labels (`src/css/06-folders-and-sidebar.css`, `src/css/08-sidebar-details.css`):**
+  - Updated `#tabs-newtab-button` / `#vertical-tabs-newtab-button` icon/text offset (`translate: 2.8px 0` in expanded sidebar mode, `padding-inline-start: 8.5px` on `.toolbarbutton-text`) and `Recents` start padding (`12.8px`) so `Recents`, `+`, and tab favicons all sit at exact `17.8px` (`0.0px` delta) and `New Tab` text sits at exact `42.3px` (`0.0px` delta) with normal tab labels.
+
 ## [2.122.227] — 2026-12-28
 
 ### Changed

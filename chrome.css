@@ -3456,10 +3456,9 @@ zen-split-fake-tab {
   opacity: 0.6 !important;
 }
 
-/* The + and "New Tab" line up with the tabs' icons and names above (they
-   sat a pixel and a half to the left) */
-:is(#tabs-newtab-button, #vertical-tabs-newtab-button) > :is(.toolbarbutton-icon, .toolbarbutton-text, .zen-newtab-sublabel-anchor) {
-  translate: 1.5px 0;
+/* Line up the + icon and "New Tab" text flush with the tabs' icon and label column below */
+:root[zen-sidebar-expanded="true"] :is(#tabs-newtab-button, #vertical-tabs-newtab-button) > :is(.toolbarbutton-icon, .toolbarbutton-text, .zen-newtab-sublabel-anchor) {
+  translate: 2.8px 0;
 }
 
 /* (Zen 1.24 moves the + over by 2px a side: measured above already, so without it) */
@@ -3480,7 +3479,7 @@ zen-split-fake-tab {
     align-items: center !important;
     gap: 5px;
     box-sizing: border-box;
-    padding-inline: 33px 10px;
+    padding-inline: 34px 10px;
     font-size: var(--zia-text-size) !important;
     font-weight: var(--zia-tab-weight) !important;
 
@@ -3508,6 +3507,7 @@ zen-split-fake-tab {
 :is(#tabs-newtab-button, #vertical-tabs-newtab-button) > .toolbarbutton-text {
   font-size: var(--zia-text-size) !important;
   font-weight: var(--zia-tab-weight) !important;
+  padding-inline-start: 8.5px !important;
 }
 
 /* Zen 1.24's pill when the open tab is scrolled out of sight (it takes you back to it): one of
@@ -5606,7 +5606,7 @@ zen-split-fake-tab {
   letter-spacing: -0.005em;
   color: inherit;
   opacity: 0.58;
-  padding-inline: 10px var(--zen-space-4, 4px);
+  padding-inline: 12.8px var(--zen-space-4, 4px);
   white-space: nowrap;
   user-select: none;
   pointer-events: none;
