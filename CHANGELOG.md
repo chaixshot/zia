@@ -4,6 +4,12 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.229] — 2026-12-28
+
+### Changed
+- **Restored `Recents` divider label horizontal position (`src/css/08-sidebar-details.css`):**
+  - Moved `.pinned-tabs-container-separator::before` back to `padding-inline-start: 10px` while keeping `+ New Tab` aligned flush with sidebar tabs.
+
 ## [2.122.228] — 2026-12-28
 
 ### Fixed
