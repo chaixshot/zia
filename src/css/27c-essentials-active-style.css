@@ -53,7 +53,7 @@
   }
 
   :root:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none):not(#zia-none-2) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button {
-    --zia-sq-r: min(calc(var(--zia-tab-radius) * var(--zia-squircle-grow)), 12.5px);
+    --zia-sq-r: calc(var(--zia-essential-radius) * var(--zia-squircle-grow));
   }
 
   :root:not(#zia-none):not(#zia-none-2) .tabbrowser-tab[zen-essential]:not([visuallyselected]):hover > .tab-stack > .tab-background,
@@ -193,7 +193,7 @@
   }
 
   :root:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none):not(#zia-none-2):not(#zia-none-3) #zen-overflow-extensions-list:not(:empty) > .unified-extensions-item:is(:hover, :active, [open], :has(> .unified-extensions-item-action-button:is(:hover, :active, [open], [checked]))) {
-    border-radius: min(calc(var(--zia-tab-radius) * var(--zia-squircle-grow)), 12.5px) !important;
+    border-radius: calc(var(--zia-essential-radius) * var(--zia-squircle-grow)) !important;
     corner-shape: var(--zia-squircle) !important;
     box-shadow:
       0 0 var(--zia-active-glow-blur) var(--zia-active-glow-spread) var(--zia-active-glow-color),

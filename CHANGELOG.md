@@ -4,6 +4,12 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.220] — 2026-12-28
+
+### Fixed
+- **Sidebar pinned extensions alignment, squircle rounding, and vertical spacing (`src/css/02-address-bar.css`, `src/css/27b-glass-off.css`, `src/css/27c-essentials-active-style.css`):**
+  - Removed extra horizontal double-padding on `#zen-overflow-extensions-list` (`padding: 2px 2px 0`) so pinned extension pills align flush (`0px` delta) with Essential tiles beneath them, tightened the vertical gap from `17px` down to `8px` (matching single-toolbar mode exactly), and matched the extension pills' squircle corner radius (`calc(var(--zia-essential-radius) * var(--zia-squircle-grow))`) and height (`30px`) to Essential tiles.
+
 ## [2.122.219] — 2026-12-28
 
 ### Added

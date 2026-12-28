@@ -36,7 +36,7 @@
   }
 
   :root:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button {
-    --zia-sq-r: min(calc(var(--zia-tab-radius) * var(--zia-squircle-grow)), 12.5px);
+    --zia-sq-r: calc(var(--zia-essential-radius) * var(--zia-squircle-grow));
   }
 
   zen-library :is(.zen-library-filter-button, .zen-library-filter-done) {

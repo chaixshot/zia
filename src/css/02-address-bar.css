@@ -823,14 +823,14 @@
 }
 
 /* Multi-toolbar mode with "Extensions on the sidebar" enabled: show Zen's
-   #zen-overflow-extensions-list above essentials with the exact same grid layout
-   and pill proportions as single-toolbar mode. */
+   #zen-overflow-extensions-list above essentials with the exact same horizontal
+   alignment, squircle rounding, and tight vertical spacing as single-toolbar mode. */
 :root[zia-sidebar-extensions="true"]:not([zen-single-toolbar="true"]) #zen-overflow-extensions-list:not(:empty) {
   --uei-icon-size: 14px;
   display: grid !important;
   gap: var(--zen-space-8, 8px) !important;
-  padding: 2px var(--zen-toolbox-padding, 6px) 4px !important;
-  margin-bottom: 2px !important;
+  padding: 2px 2px 0 !important;
+  margin: 0 0 -3px !important;
   border-radius: calc(var(--border-radius-medium, 8px) - 4px) !important;
   grid-template-columns: repeat(auto-fit, minmax(32px, 1fr)) !important;
 
@@ -852,7 +852,7 @@
   & .unified-extensions-item-action-button {
     appearance: none !important;
     background-color: var(--zen-toolbar-element-bg);
-    height: var(--zen-size-26, 26px) !important;
+    height: 30px !important;
     width: 100% !important;
     margin: 0 !important;
     justify-content: center !important;
@@ -874,7 +874,7 @@
 
 :root:is([zen-single-toolbar="true"], [zia-sidebar-extensions="true"]):not(#zia-none) #zen-overflow-extensions-list:not(:empty) .unified-extensions-item-action-button {
   position: relative !important;
-  border-radius: min(calc(var(--zia-tab-radius) * var(--zia-squircle-grow)), 12.5px) !important;
+  border-radius: calc(var(--zia-essential-radius) * var(--zia-squircle-grow)) !important;
   corner-shape: var(--zia-squircle) !important;
   background: var(--zia-essential-bg) !important;
   box-shadow: var(--zia-glass-edge) !important;
