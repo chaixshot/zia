@@ -37988,6 +37988,15 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
           viewData.tabs.find((t) => t !== chatTab && !isZiaChat(t?.linkedBrowser?.currentURI)) || null;
       }
     } catch {}
+    if (
+      !siblingTabEl &&
+      activeEssentialPeek?.tab &&
+      activeEssentialPeek.tab !== chatTab &&
+      !activeEssentialPeek.tab.closing &&
+      !isZiaChat(activeEssentialPeek.tab?.linkedBrowser?.currentURI)
+    ) {
+      siblingTabEl = activeEssentialPeek.tab;
+    }
     if (!siblingTabEl && gBrowser?.selectedTab && gBrowser.selectedTab !== chatTab && !isZiaChat(gBrowser.selectedTab?.linkedBrowser?.currentURI)) {
       siblingTabEl = gBrowser.selectedTab;
     }
@@ -39742,6 +39751,12 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     }
 
     const splitter = window.gZenViewSplitter;
+    const isEssentialCurrent =
+      !!currentTab &&
+      currentTab !== chatTab &&
+      !currentTab.hidden &&
+      !currentTab.hasAttribute("zen-empty-tab") &&
+      currentTab.hasAttribute("zen-essential");
     const canSplitCurrent =
       !!currentTab &&
       currentTab !== chatTab &&
@@ -39791,6 +39806,14 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     }
 
     gBrowser.selectedTab = chatTab;
+    if (isEssentialCurrent) {
+      openEssentialPeek(currentTab, {
+        side: "left",
+        ratio: 0.62,
+        animateFrom: 0.96,
+        ownerTab: chatTab,
+      });
+    }
     if (usedPreload && browser) {
       try {
         browser.docShellIsActive = true;
@@ -40526,6 +40549,12 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     }
 
     const splitter = window.gZenViewSplitter;
+    const isEssentialCurrent =
+      !!currentTab &&
+      currentTab !== tab &&
+      !currentTab.hidden &&
+      !currentTab.hasAttribute("zen-empty-tab") &&
+      currentTab.hasAttribute("zen-essential");
     const canSplitCurrent =
       !!currentTab &&
       currentTab !== tab &&
@@ -40575,6 +40604,14 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     }
 
     gBrowser.selectedTab = tab;
+    if (isEssentialCurrent) {
+      openEssentialPeek(currentTab, {
+        side: "left",
+        ratio: 0.5,
+        animateFrom: 0.96,
+        ownerTab: tab,
+      });
+    }
     if (didSplit && typeof refreshPanes === "function") {
       try {
         refreshPanes();
@@ -40739,7 +40776,7 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     }
   }
 
-  function openEssentialPeek(essTab) {
+  function openEssentialPeek(essTab, opts = null) {
     if (!essTab || essTab.closing || !essTab.isConnected) {
       return false;
     }
@@ -40747,13 +40784,16 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
       closeEssentialPeek();
       return false;
     }
-    if (activeEssentialPeek?.tab === essTab) {
+    if (!opts?.ownerTab && activeEssentialPeek?.tab === essTab) {
       closeEssentialPeek();
       return true;
     }
     const wasOpen = !!activeEssentialPeek;
     if (wasOpen) {
       closeEssentialPeek();
+    }
+    if (opts?.side === "left" || opts?.side === "right") {
+      ziaEssentialPeekSide = opts.side;
     }
 
     wakePendingEssentialTab(essTab);
@@ -40853,9 +40893,11 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     tp.setAttribute("data-zia-ess-peek-side", ziaEssentialPeekSide);
     tp.setAttribute("data-zia-ess-peek", "true");
 
-    const targetRatio = Math.max(0.22, Math.min(0.66, ziaEssentialPeekRatio || 0.38));
+    const requestedRatio = typeof opts?.ratio === "number" ? opts.ratio : ziaEssentialPeekRatio || 0.38;
+    const targetRatio = Math.max(0.22, Math.min(0.66, requestedRatio));
     const state = {
       tab: essTab,
+      ownerTab: opts?.ownerTab || null,
       container,
       browser,
       splitter,
@@ -40870,17 +40912,20 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     ziaEssentialPeekFocused = false;
 
     const reduced = !!window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-    if (reduced || wasOpen) {
+    const hasCustomStart = typeof opts?.animateFrom === "number";
+    if (reduced || (wasOpen && !hasCustomStart)) {
       applyEssentialPeekWidth(targetRatio);
       if (typeof refreshPanes === "function") {
         refreshPanes();
       }
     } else {
-      const startRatio = 0.02;
+      const startRatio = hasCustomStart ? opts.animateFrom : 0.02;
       const startPct = `${(startRatio * 100).toFixed(2)}%`;
       tp.style.setProperty("--zia-ess-peek-w", startPct);
       tb?.style.setProperty("--zia-ess-peek-w", startPct);
-      container.style.opacity = "0";
+      if (!hasCustomStart) {
+        container.style.opacity = "0";
+      }
       if (typeof refreshPanes === "function") {
         refreshPanes();
       }
@@ -40897,7 +40942,9 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
         const curPct = `${(curRatio * 100).toFixed(2)}%`;
         tp.style.setProperty("--zia-ess-peek-w", curPct);
         tb?.style.setProperty("--zia-ess-peek-w", curPct);
-        container.style.opacity = String(Math.min(1, raw / 0.45).toFixed(3));
+        if (!hasCustomStart) {
+          container.style.opacity = String(Math.min(1, raw / 0.45).toFixed(3));
+        }
         if (raw < 1) {
           state.animRaf = requestAnimationFrame(tick);
         } else {
@@ -41932,7 +41979,7 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
     };
     gBrowser.addEventListener("DOMContentLoaded", onDocReady, true);
 
-    const onContextChange = () => {
+    const onContextChange = (event) => {
       for (const doc of [...ZIA_CHAT_DOCS]) {
         if (!isChatPreloadDoc(doc)) {
           pushContextToZiaChat(doc);
@@ -41940,11 +41987,22 @@ function ziaGlow(container, { dark = true, cornerShape = "" } = {}) {
       }
       const tab = gBrowser.selectedTab;
       if (activeEssentialPeek) {
-        if (
+        if (event?.type === "TabClose" && activeEssentialPeek.ownerTab && event.target === activeEssentialPeek.ownerTab) {
+          const backToEss = activeEssentialPeek.tab;
+          closeEssentialPeek();
+          if (backToEss?.isConnected && !backToEss.closing) {
+            requestAnimationFrame(() => {
+              if (backToEss.isConnected && !backToEss.closing) {
+                gBrowser.selectedTab = backToEss;
+              }
+            });
+          }
+        } else if (
           !activeEssentialPeek.tab?.isConnected ||
           activeEssentialPeek.tab.closing ||
           !activeEssentialPeek.tab.hasAttribute("zen-essential") ||
-          tab === activeEssentialPeek.tab
+          tab === activeEssentialPeek.tab ||
+          (event?.type === "TabSelect" && activeEssentialPeek.ownerTab && tab !== activeEssentialPeek.ownerTab)
         ) {
           closeEssentialPeek();
         } else {

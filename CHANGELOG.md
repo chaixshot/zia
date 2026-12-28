@@ -4,6 +4,13 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.218] — 2026-12-28
+
+### Added
+- **Side-by-side split support when opening Chat or Webpage from an Essential tab (`src/js/28z-chat-pane.js`):**
+  - Clicking `Add → Chat` (or `Ask in side chat`) while on an Essential tab now opens Zia Chat side-by-side (`62% / 38%`) with the live Essential tab docked on the left via Essential Peek — keeping the Essential tab in Essentials with zero reload and automatically attaching it as Zia Chat's live page context (`Ask a question about <Essential Tab>`).
+  - Clicking `Add → Webpage` (or a pinned site tile) from an Essential tab similarly opens it `50% / 50%` beside the live Essential tab, and closing the spawned pane cleanly returns focus to the full-screen Essential tab.
+
 ## [2.122.217] — 2026-12-28
 
 ### Added
