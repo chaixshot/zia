@@ -44,6 +44,35 @@
    edge of the sidebar URL bar (auto-shrinks to icon-only on narrow sidebars, and
    hides while typing in the expanded URL bar or when the sidebar is collapsed). */
 :root[zen-single-toolbar="true"]:not([zen-little-window="true"]):not([inDOMFullscreen="true"]):not([popup-window]) {
+  & #nav-bar,
+  & #nav-bar-customization-target {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  & #urlbar-container {
+    min-width: 0 !important;
+    flex: 1 1 0 !important;
+    max-width: 100% !important;
+  }
+
+  & #urlbar:not([breakout-extend], [zen-floating-urlbar="true"]) {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+
+    & > :is(#urlbar-input-container, .urlbar-input-container) {
+      min-width: 0 !important;
+      max-width: 100% !important;
+      overflow: hidden !important;
+    }
+
+    & .urlbar-input-box {
+      min-width: 0 !important;
+      flex: 1 1 0 !important;
+    }
+  }
+
   & #zia-add-pane-btn {
     position: relative;
     z-index: 2;

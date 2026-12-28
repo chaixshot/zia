@@ -4,6 +4,13 @@ Every release of Zia, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.122.222] — 2026-12-28
+
+### Fixed
+- **Prevented single-toolbar URL bar from overflowing outside the sidebar (`src/css/28z-chat-pane.css`, `src/js/28z-chat-pane.js`):**
+  - Added `min-width: 0; max-width: 100%` and `flex: 1 1 0` constraints on `#nav-bar`, `#urlbar-container`, `#urlbar:not([breakout-extend])`, and `.urlbar-input-box` in single-toolbar mode so switching live from multi-toolbar to single-toolbar (even when a button like `#stop-reload-button` sits beside `#urlbar`) never pushes the URL bar past the sidebar edge.
+  - Updated `syncZiaAddCompactState()` and its `ResizeObserver` to track `#urlbar-container` so `[◫ Add]` automatically collapses to the compact icon-only pill whenever `#urlbar` narrows below `185px`.
+
 ## [2.122.221] — 2026-12-28
 
 ### Added

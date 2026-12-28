@@ -4629,8 +4629,9 @@
       btn.removeAttribute("data-compact");
       return;
     }
+    const urlbarContainer = document.getElementById("urlbar-container");
     const urlbar = document.getElementById("urlbar");
-    const w = urlbar?.getBoundingClientRect?.().width || 0;
+    const w = urlbarContainer?.getBoundingClientRect?.().width || urlbar?.getBoundingClientRect?.().width || 0;
     if (w > 0 && w < 185) {
       btn.setAttribute("data-compact", "icon");
     } else {
@@ -4684,9 +4685,11 @@
           urlbarInputContainer.append(btn);
         }
         const urlbar = document.getElementById("urlbar");
-        if (urlbar && typeof ResizeObserver === "function" && !ziaAddUrlbarResizeObserver) {
+        const urlbarContainer = document.getElementById("urlbar-container");
+        if ((urlbar || urlbarContainer) && typeof ResizeObserver === "function" && !ziaAddUrlbarResizeObserver) {
           ziaAddUrlbarResizeObserver = new ResizeObserver(syncZiaAddCompactState);
-          ziaAddUrlbarResizeObserver.observe(urlbar);
+          if (urlbar) ziaAddUrlbarResizeObserver.observe(urlbar);
+          if (urlbarContainer) ziaAddUrlbarResizeObserver.observe(urlbarContainer);
         }
         syncZiaAddCompactState();
         return btn;
