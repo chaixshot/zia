@@ -1227,6 +1227,40 @@
   opacity: 0.7;
 }
 
+/* Topbar & Bookmarks Bar (#PersonalToolbar): Solid sidebar-matching background */
+#PersonalToolbar:not([collapsed="true"]) {
+  background: light-dark(#e9e9e9, #121212) !important;
+  background-color: var(--zia-site-bg, light-dark(#e9e9e9, #121212)) !important;
+  background-image: none !important;
+  border-bottom: 1px solid var(--zia-separator, rgba(0, 0, 0, 0.08)) !important;
+  color: var(--zia-sidebar-ink, light-dark(rgb(28, 28, 30), rgb(251, 251, 254))) !important;
+  --toolbox-textcolor: var(--zia-sidebar-ink, light-dark(rgb(28, 28, 30), rgb(251, 251, 254))) !important;
+  --toolbar-color: var(--zia-sidebar-ink, light-dark(rgb(28, 28, 30), rgb(251, 251, 254))) !important;
+  --toolbarbutton-icon-fill: var(--zia-sidebar-ink, light-dark(rgb(28, 28, 30), rgb(251, 251, 254))) !important;
+  --zia-toolbar-ink: var(--zia-sidebar-ink, light-dark(rgb(28, 28, 30), rgb(251, 251, 254)));
+}
+
+:root[zia-light] #PersonalToolbar:not([collapsed="true"]) {
+  background: #e9e9e9 !important;
+  background-color: var(--zia-site-bg, #e9e9e9) !important;
+  border-bottom-color: rgba(0, 0, 0, 0.08) !important;
+  color: rgb(28, 28, 30) !important;
+  --toolbox-textcolor: rgb(28, 28, 30) !important;
+  --toolbar-color: rgb(28, 28, 30) !important;
+  --toolbarbutton-icon-fill: rgb(28, 28, 30) !important;
+  --zia-toolbar-ink: rgb(28, 28, 30);
+}
+
+:is(.titlebar-buttonbox-container, .titlebar-buttonbox) {
+  background: light-dark(#e9e9e9, #121212) !important;
+  background-color: var(--zia-site-bg, light-dark(#e9e9e9, #121212)) !important;
+}
+
+:root[zia-light] :is(.titlebar-buttonbox-container, .titlebar-buttonbox) {
+  background: #e9e9e9 !important;
+  background-color: var(--zia-site-bg, #e9e9e9) !important;
+}
+
 :root:not([zen-single-toolbar="true"]) #zen-appcontent-wrapper[zia-site-light="true"] #zen-appcontent-navbar-wrapper toolbarbutton:not(.webextension-browser-action, [id$="-browser-action"], [id$="-BAP"]) {
   color: var(--zia-light-ink) !important;
   fill: var(--zia-light-ink) !important;
@@ -7193,7 +7227,8 @@ findbar {
     -moz-window-dragging: no-drag !important;
     overflow: hidden !important;
     padding-inline: 6px !important;
-    background-color: var(--zia-split-bookmarks-bg, var(--zia-fallback-bg)) !important;
+    background-color: var(--zia-split-bookmarks-bg, light-dark(#e9e9e9, #121212)) !important;
+    background: var(--zia-split-bookmarks-bg, light-dark(#e9e9e9, #121212)) !important;
     border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
     color-scheme: dark !important;
     color: rgb(251, 251, 254) !important;
@@ -7222,8 +7257,8 @@ findbar {
   }
 
   &[zia-split-bookmarks-transparent] #PersonalToolbar:not([collapsed="true"]) {
-    background-color: transparent !important;
-    border-bottom-color: transparent !important;
+    background-color: var(--zia-fallback-bg) !important;
+    border-bottom-color: rgba(255, 255, 255, 0.06) !important;
   }
 
   &[zia-split-bookmarks-inactive] #PersonalToolbar:not([collapsed="true"]):not(:hover) > #PersonalToolbar-target,
